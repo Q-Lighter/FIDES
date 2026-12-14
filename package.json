@@ -1,0 +1,10 @@
+{
+  "name": "fides",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "FIDES habit, to-do and reflection app",
+  "scripts": {
+    "test": "node --test tests/habits.test.js"
+  }
+}

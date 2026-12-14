@@ -22,7 +22,7 @@
 import { isISODate, localISO } from "./dates.js";
 
 /** Current data version. */
-export const DATA_VERSION = 2;
+export const DATA_VERSION = 3;
 
 const STORAGE_KEY = "fides.data";
 const BACKUP_KEY = "fides.data.unreadable";
@@ -55,6 +55,17 @@ const MIGRATIONS = {
     // normalize() is new, so no saved values need to change here.
     todos: Array.isArray(data.todos) ? data.todos : [],
     habits: Array.isArray(data.habits) ? data.habits : [],
+  }),
+  3: (data) => ({
+    ...data,
+    // Version 3 adds pauses and the streak reset fields.
+    habits: (Array.isArray(data.habits) ? data.habits : []).map((habit) => ({
+      ...habit,
+      pauses: Array.isArray(habit.pauses) ? habit.pauses : [],
+      streakStart: habit.streakStart || habit.createdAt,
+      bestFloor: Number.isFinite(habit.bestFloor) ? habit.bestFloor : 0,
+    })),
+    habitsArchive: Array.isArray(data.habitsArchive) ? data.habitsArchive : [],
   }),
 };
 
@@ -109,12 +120,39 @@ function normalizeHabit(raw) {
     }
   }
 
+  const pauses = (Array.isArray(raw.pauses) ? raw.pauses : [])
+    .filter((entry) => isPlainObject(entry) && isISODate(entry.start))
+    .map((entry) => ({ start: entry.start, end: isISODate(entry.end) ? entry.end : null }))
+    .filter((entry) => entry.end === null || entry.end >= entry.start)
+    .sort((a, b) => a.start.localeCompare(b.start));
+
+  const createdAt = isISODate(raw.createdAt) ? raw.createdAt : (dueDays[0]?.since ?? localISO());
+
   return {
     id: raw.id,
     name,
-    createdAt: isISODate(raw.createdAt) ? raw.createdAt : (dueDays[0]?.since ?? localISO()),
+    createdAt,
     dueDays,
     ticks,
+    pauses,
+    streakStart: isISODate(raw.streakStart) ? raw.streakStart : createdAt,
+    bestFloor: Number.isFinite(raw.bestFloor) && raw.bestFloor > 0 ? Math.floor(raw.bestFloor) : 0,
+  };
+}
+
+function normalizeArchived(raw) {
+  const habit = normalizeHabit(raw);
+  if (!habit) return null;
+
+  return {
+    ...habit,
+    removedAt: isISODate(raw.removedAt) ? raw.removedAt : habit.createdAt,
+    currentStreak:
+      Number.isFinite(raw.currentStreak) && raw.currentStreak > 0
+        ? Math.floor(raw.currentStreak)
+        : 0,
+    bestStreak:
+      Number.isFinite(raw.bestStreak) && raw.bestStreak > 0 ? Math.floor(raw.bestStreak) : 0,
   };
 }
 
@@ -176,6 +214,7 @@ function normalize(raw) {
 
   out.todos = out.todos.map(normalizeTodo).filter(Boolean);
   out.habits = out.habits.map(normalizeHabit).filter(Boolean);
+  out.habitsArchive = out.habitsArchive.map(normalizeArchived).filter(Boolean);
 
   return out;
 }

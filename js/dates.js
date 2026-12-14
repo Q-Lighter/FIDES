@@ -73,6 +73,24 @@ export function dayNumber(iso) {
   return Number(iso.slice(8, 10));
 }
 
+const monthLong = new Intl.DateTimeFormat("en-GB", { month: "long" });
+const monthShort = new Intl.DateTimeFormat("en-GB", { month: "short" });
+
+/**
+ * The Monday to Sunday week as text.
+ * Example: "14–20 December" or "29 Dec – 4 Jan".
+ */
+export function formatWeekRange(startISO) {
+  const endISO = addDays(startISO, 6);
+  const start = parseISO(startISO);
+  const end = parseISO(endISO);
+
+  if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
+    return `${start.getDate()}–${end.getDate()} ${monthLong.format(end)}`;
+  }
+  return `${start.getDate()} ${monthShort.format(start)} – ${end.getDate()} ${monthShort.format(end)}`;
+}
+
 /** @returns {boolean} True for a well-formed "YYYY-MM-DD" date. */
 export function isISODate(value) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);

@@ -75,13 +75,41 @@
           <section class="group" aria-labelledby="habits-title">
             <div class="group__head">
               <h2 class="group__title" id="habits-title">Habits</h2>
-              <button class="btn btn--ghost btn--small" id="habit-add" type="button">
-                Add habit
-              </button>
+              <div class="group__buttons">
+                <button class="btn btn--ghost btn--small" id="habit-pause-all" type="button" hidden>
+                  Pause all
+                </button>
+                <button class="btn btn--ghost btn--small" id="habit-add" type="button">
+                  Add habit
+                </button>
+              </div>
             </div>
+
+            <div class="weeknav" id="week-nav" role="group" aria-label="Week" hidden>
+              <button class="icon-btn" type="button" id="week-prev" aria-label="Previous week"></button>
+              <div class="weeknav__text">
+                <span class="weeknav__label" id="week-label">This week</span>
+                <span class="weeknav__range" id="week-range"></span>
+              </div>
+              <button class="icon-btn" type="button" id="week-next" aria-label="Next week"></button>
+            </div>
+            <button class="weeknav__today" type="button" id="week-today" hidden>
+              Back to this week
+            </button>
+
             <p class="hint" id="habit-limit" hidden></p>
             <div id="habit-list" hidden></div>
             <p class="empty" id="habit-empty">No habits yet. Add your first habit below.</p>
+          </section>
+
+          <section class="group" id="archive-section" aria-labelledby="archive-title" hidden>
+            <div class="group__head">
+              <h2 class="group__title" id="archive-title">Archive</h2>
+            </div>
+            <p class="hint" id="archive-limit" hidden>
+              You have 10 habits. You cannot restore one yet. Remove a current habit first.
+            </p>
+            <div class="list" id="archive-list"></div>
           </section>
         </section>
 
@@ -255,6 +283,9 @@
         </fieldset>
         <p class="field__error" id="habit-form-error" hidden></p>
         <div class="sheet__actions">
+          <button class="btn btn--ghost sheet__danger" type="button" id="habit-remove" hidden>
+            Remove habit
+          </button>
           <button class="btn btn--ghost" type="button" data-close>Cancel</button>
           <button class="btn btn--primary" type="submit">Save</button>
         </div>

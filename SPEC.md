@@ -18,6 +18,7 @@ FIDES is a personal habit, to-do and reflection app for one user.
 - Use the phone's local date everywhere. Handle midnight and clock changes.
 - Fully responsive on phones and tablets, portrait and landscape.
 - Large tap targets. Supports large text. Never relies on colour alone.
+- Tests: `npm test` runs the habit rule tests in `tests/` with Node's built-in test runner. Add `TZ=...` to check other time zones.
 
 ## Design
 
@@ -31,12 +32,13 @@ FIDES is a personal habit, to-do and reflection app for one user.
 
 - To-dos: add, edit, delete, tick. Optional future date. Unfinished ones carry over. Finished ones clear the next day.
 - Habits: maximum 10 current. Add, rename, reorder. Choose which weekdays each is due.
-- Monday to Sunday view. Days not due are faded and cannot be tapped. The user can tick today or yesterday, and tap again to undo. The user can flip back to past weeks.
-- On Monday, yesterday is in last week. The habit row then also shows last week, so yesterday can still be ticked.
+- Monday to Sunday view with an arrow to each earlier week and a "Back to this week" button. Past weeks are read only, except yesterday. Days not due are faded and cannot be tapped. The user can tick today or yesterday, and tap again to undo.
+- On Monday, yesterday is in last week. The week arrow reaches it.
+- Days before a habit was added are never shown as missed.
 - A new habit counts from the day it is added. Changing its days applies from today only.
-- Show current and best streak, counting due days only. A streak breaks only once the chance to tick yesterday has passed.
-- Pause one or all habits (holiday or illness). Paused days do not break streaks or count in stats.
-- Archive removed habits with their streak at removal and best streak. They can be restored (current streak restarts at 0, best is kept) or permanently deleted after confirming.
+- Show the current and best streak on each habit. Streaks are worked out from the saved dates and ticks, count due days only, and break only once the chance to tick yesterday has passed.
+- Pause one habit or all habits (holiday or illness). Pause start and end dates are saved. Paused days look different, cannot be ticked, and do not count for or against a streak.
+- Remove a habit to the Archive after confirming, with its current and best streak and the date it was removed. Restore it (current streak starts again at 0, the best is kept, archived days are saved as a pause) or delete it for good after confirming. At 10 current habits a restore is explained and refused. Archived habits do not count towards the 10.
 
 ## Stats
 
@@ -71,22 +73,29 @@ FIDES is a personal habit, to-do and reflection app for one user.
 - Morning 08:00 and evening 21:00. Both changeable and can be switched off.
 - Text is just "Time to check in". The evening one is sent even if everything is done.
 
-## Data model (storage version 2)
+## Data model (storage version 3)
 
 One document in `localStorage` under the key `fides.data`:
 
 ```js
 {
-  version: 2,                  // data version number
+  version: 3,                  // data version number
   createdAt: "ISO date",       // first launch
   settings: { theme: null },   // "light" | "dark"; null = not chosen yet
-  todos: [                     // stage 2
+  todos: [
     { id, title, dueDate, doneOn, createdAt }
   ],
-  habits: [                    // stage 2
-    { id, name, createdAt, dueDays: [ { since, days } ], ticks: { "YYYY-MM-DD": true } }
+  habits: [
+    {
+      id, name, createdAt,
+      dueDays: [ { since, days } ],   // weekday history, oldest first
+      ticks: { "YYYY-MM-DD": true },
+      pauses: [ { start, end } ],     // end null = still paused
+      streakStart,                    // day the streaks count from
+      bestFloor                       // best streak kept from before an archive
+    }
   ],
-  habitsArchive: [],           // stage 4
+  habitsArchive: [ { ...habit, removedAt, currentStreak, bestStreak } ],
   moods: {},                   // stage 6
   reflections: {}              // stage 6
 }
@@ -97,6 +106,9 @@ One document in `localStorage` under the key `fides.data`:
 - `habit.createdAt` is the local date the habit was added. A new habit counts from that day.
 - `habit.dueDays` is a history, oldest first. Each entry says from which date (`since`) which weekdays are due (1 = Monday … 7 = Sunday). A change adds an entry with today as `since` and keeps every older entry, so past days keep the days they had.
 - `habit.ticks` holds one key per ticked local date.
+- `habit.pauses` holds one entry per pause. `end` is `null` while the habit is paused. Resuming ends the pause on the day before, so today is active again.
+- `habit.streakStart` is the day the current streak counts from. It is the creation day, or the day a habit was restored. `habit.bestFloor` keeps the best streak from before an archive.
+- An archive entry keeps everything the habit had, plus `removedAt`, `currentStreak` and `bestStreak`. A restore turns every archived day into a pause, so that time is not missed.
 
 Rules of the storage module (`js/storage.js`):
 
@@ -111,8 +123,8 @@ Rules of the storage module (`js/storage.js`):
 
 - **Stage 1 — app shell (done).** `SPEC.md`, project setup, splash screen with logo, bottom bar with four screens, light/dark toggle in Settings, responsive layout, storage module, GitHub Pages.
 - **Stage 2 — to-dos and habits on Today (done).** Add, edit, delete and tick to-dos, with an optional date and an Upcoming list. Add, rename and reorder habits, choose due weekdays, tick today or yesterday. `SPEC.md` data model raised to version 2.
-- **Stage 3.** PIN, lock on leave, recovery code, change PIN in Settings.
-- **Stage 4.** Streaks, pause, archive, and flipping back to past weeks.
+- **Stage 3 — streaks, past weeks, pause and archive (done).** Current and best streak, week arrows, pause one or all habits, archive with restore and permanent delete. Rule tests in `tests/`. Data model raised to version 3.
+- **Stage 4.** PIN, lock on leave, recovery code, change PIN in Settings.
 - **Stage 5.** Stats.
 - **Stage 6.** Reflexio: moods, calendar, weekly notes.
 - **Stage 7.** Backup export and import, monthly backup prompt.

@@ -1,8 +1,8 @@
 /**
- * Today screen: to-dos and habits.
+ * Today screen: to-dos, habits, weeks, streaks, pause and archive.
  *
  * All saved data goes through the storage module. Dates are local dates:
- * "YYYY-MM-DD" on this phone.
+ * "YYYY-MM-DD" on this phone. The habit rules live in js/habits.js.
  */
 
 import { storage } from "./storage.js";
@@ -13,14 +13,26 @@ import {
   dayNumber,
   formatLong,
   formatShort,
+  formatWeekRange,
   localISO,
   startOfWeek,
-  weekdayIndex,
 } from "./dates.js";
-
-const MAX_HABITS = 10;
+import {
+  MAX_HABITS,
+  archiveEntry,
+  canTickDay,
+  dayState,
+  dueDaysOn,
+  habitStreaks,
+  isPausedOn,
+  restoreEntry,
+  withDueDays,
+  withPause,
+  withoutPause,
+} from "./habits.js";
 
 let today = localISO();
+let weekOffset = 0; // 0 = this week, -1 = last week, and so on
 let editingTodoId = null;
 let editingHabitId = null;
 let pendingConfirm = null;
@@ -43,6 +55,10 @@ const ICON_PATHS = {
   up: ["M12 19V5", "M6 11l6-6 6 6"],
   down: ["M12 5v14", "M6 13l6 6 6-6"],
   pencil: ["M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17z", "M14 6l3 3"],
+  left: ["M15 5l-7 7 7 7"],
+  right: ["M9 5l7 7-7 7"],
+  pause: ["M9.5 5.5v13", "M14.5 5.5v13"],
+  play: ["M8 5l11 7-11 7z"],
 };
 
 function icon(name, size = 20) {
@@ -84,6 +100,10 @@ function showError(node, message) {
   node.hidden = false;
 }
 
+function plural(number, word) {
+  return `${number} ${word}${number === 1 ? "" : "s"}`;
+}
+
 /* ---------- Start ---------- */
 
 export function initToday() {
@@ -101,6 +121,17 @@ export function initToday() {
   dom.habitEmpty = document.getElementById("habit-empty");
   dom.habitAdd = document.getElementById("habit-add");
   dom.habitLimit = document.getElementById("habit-limit");
+  dom.habitPauseAll = document.getElementById("habit-pause-all");
+  dom.weekNav = document.getElementById("week-nav");
+  dom.weekPrev = document.getElementById("week-prev");
+  dom.weekNext = document.getElementById("week-next");
+  dom.weekToday = document.getElementById("week-today");
+  dom.weekLabel = document.getElementById("week-label");
+  dom.weekRange = document.getElementById("week-range");
+
+  dom.archive = document.getElementById("archive-section");
+  dom.archiveList = document.getElementById("archive-list");
+  dom.archiveLimit = document.getElementById("archive-limit");
 
   dom.todoDialog = document.getElementById("todo-dialog");
   dom.todoForm = document.getElementById("todo-form");
@@ -114,6 +145,7 @@ export function initToday() {
   dom.habitDialogTitle = document.getElementById("habit-dialog-title");
   dom.habitName = document.getElementById("habit-name");
   dom.habitFormError = document.getElementById("habit-form-error");
+  dom.habitRemove = document.getElementById("habit-remove");
   dayInputs = Array.from(document.querySelectorAll("#habit-dialog input[data-day]"));
 
   dom.confirmDialog = document.getElementById("confirm-dialog");
@@ -121,6 +153,9 @@ export function initToday() {
   dom.confirmTitle = document.getElementById("confirm-title");
   dom.confirmText = document.getElementById("confirm-text");
   dom.confirmSubmit = document.getElementById("confirm-submit");
+
+  dom.weekPrev.append(icon("left"));
+  dom.weekNext.append(icon("right"));
 
   wire();
   render();
@@ -145,6 +180,16 @@ function wire() {
   dom.habitList.addEventListener("click", onHabitClick);
   dom.habitAdd.addEventListener("click", () => openHabitDialog(null));
   dom.habitForm.addEventListener("submit", onSaveHabit);
+  dom.habitPauseAll.addEventListener("click", togglePauseAll);
+  dom.habitRemove.addEventListener("click", onRemoveFromEdit);
+  dom.archiveList.addEventListener("click", onArchiveClick);
+
+  dom.weekPrev.addEventListener("click", () => moveWeek(-1));
+  dom.weekNext.addEventListener("click", () => moveWeek(1));
+  dom.weekToday.addEventListener("click", () => {
+    weekOffset = 0;
+    render();
+  });
 
   dom.confirmForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -350,58 +395,66 @@ function askDeleteTodo(id) {
   dom.confirmDialog.showModal();
 }
 
+/* ---------- Weeks ---------- */
+
+function shownWeekStart() {
+  return addDays(startOfWeek(today), weekOffset * 7);
+}
+
+function moveWeek(delta) {
+  const next = weekOffset + delta;
+  if (next > 0) return;
+  weekOffset = next;
+  render();
+}
+
+function renderWeekNav(hasHabits) {
+  dom.weekNav.hidden = !hasHabits;
+  dom.weekNext.disabled = weekOffset >= 0;
+  dom.weekToday.hidden = weekOffset === 0;
+
+  const start = shownWeekStart();
+  dom.weekRange.textContent = formatWeekRange(start);
+  if (weekOffset === 0) dom.weekLabel.textContent = "This week";
+  else if (weekOffset === -1) dom.weekLabel.textContent = "Last week";
+  else dom.weekLabel.textContent = `${Math.abs(weekOffset)} weeks ago`;
+}
+
 /* ---------- Habits ---------- */
 
-/** The due weekdays of a habit on a date: the last change on or before it. */
-function dueDaysOn(habit, iso) {
-  const history = Array.isArray(habit.dueDays) ? habit.dueDays : [];
-  let days = [];
-  for (const entry of history) {
-    if (entry.since <= iso) days = entry.days;
-  }
-  return days;
-}
+function onHabitClick(event) {
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
+  if (button.getAttribute("aria-disabled") === "true") return;
 
-function withDueDays(history, since, days) {
-  return [...history.filter((entry) => entry.since < since), { since, days }];
-}
-
-/** True when this day can be ticked: due, and today or yesterday. */
-function canTickHabitDay(habit, iso) {
-  if (iso !== today && iso !== addDays(today, -1)) return false;
-  if (habit.createdAt && habit.createdAt > iso) return false;
-  return dueDaysOn(habit, iso).includes(weekdayIndex(iso));
-}
-
-/**
- * The week of today. On Monday, yesterday is in last week: show that week
- * too, so yesterday can still be ticked. Skip it when the habit cannot be
- * ticked there.
- */
-function weekStarts(habit) {
-  const current = startOfWeek(today);
-  const previous = startOfWeek(addDays(today, -1));
-  if (current === previous) return [current];
-  return canTickHabitDay(habit, addDays(today, -1)) ? [previous, current] : [current];
+  const { action, id, date } = button.dataset;
+  if (action === "toggle-habit") toggleHabitDay(id, date);
+  else if (action === "edit-habit") openHabitDialog(id);
+  else if (action === "move-up") moveHabit(id, -1);
+  else if (action === "move-down") moveHabit(id, 1);
+  else if (action === "pause-habit") togglePause(id);
 }
 
 function dayCell(habit, iso, index) {
+  const state = dayState(habit, iso, today);
+  const ticked = state === "ticked";
+  const canTap = canTickDay(habit, iso, today);
   const yesterday = addDays(today, -1);
-  const due = dueDaysOn(habit, iso).includes(weekdayIndex(iso));
-  const ticked = Boolean(habit.ticks && habit.ticks[iso]);
-  const inWindow = iso === today || iso === yesterday;
-  const canTap = canTickHabitDay(habit, iso);
-
-  let state = "locked";
-  if (ticked) state = "ticked";
-  else if (!due) state = "off";
-  else if (inWindow) state = "open";
 
   const parts = [`${WEEKDAY_NAMES[index]} ${dayNumber(iso)}`];
-  if (!due) parts.push("not due");
-  if (ticked) parts.push("done");
+  if (state === "before") parts.push("before the habit started");
+  if (state === "paused") parts.push("paused");
+  if (state === "notdue") parts.push("not due");
+  if (state === "future") parts.push("not yet");
+  if (state === "missed") parts.push("missed");
+  if (state === "ticked") parts.push("done");
   if (iso === today) parts.push("today");
   if (iso === yesterday) parts.push("yesterday");
+
+  let content = String(dayNumber(iso));
+  if (ticked) content = icon("check", 15);
+  if (state === "missed") content = "×";
+  if (state === "before") content = "–";
 
   const cell = el(
     "button",
@@ -417,11 +470,7 @@ function dayCell(habit, iso, index) {
       "aria-disabled": canTap ? null : "true",
     },
     el("span", { class: "week__label", text: WEEKDAY_LABELS[index] }),
-    el(
-      "span",
-      { class: "week__dot" },
-      ticked ? icon("check", 15) : String(dayNumber(iso)),
-    ),
+    el("span", { class: "week__dot" }, content),
   );
 
   if (iso === today) {
@@ -431,93 +480,99 @@ function dayCell(habit, iso, index) {
   return cell;
 }
 
+function habitTools(habit, index, total, paused) {
+  return el(
+    "div",
+    { class: "habit__tools" },
+    el(
+      "button",
+      {
+        type: "button",
+        class: "icon-btn",
+        "data-action": "pause-habit",
+        "data-id": habit.id,
+        "aria-label": paused ? `Resume ${habit.name}` : `Pause ${habit.name}`,
+        "aria-pressed": String(paused),
+      },
+      icon(paused ? "play" : "pause", 18),
+    ),
+    el(
+      "button",
+      {
+        type: "button",
+        class: "icon-btn",
+        "data-action": "edit-habit",
+        "data-id": habit.id,
+        "aria-label": `Edit ${habit.name}`,
+      },
+      icon("pencil", 18),
+    ),
+    el(
+      "button",
+      {
+        type: "button",
+        class: "icon-btn",
+        "data-action": "move-up",
+        "data-id": habit.id,
+        "aria-label": `Move ${habit.name} up`,
+        disabled: index === 0,
+      },
+      icon("up", 18),
+    ),
+    el(
+      "button",
+      {
+        type: "button",
+        class: "icon-btn",
+        "data-action": "move-down",
+        "data-id": habit.id,
+        "aria-label": `Move ${habit.name} down`,
+        disabled: index === total - 1,
+      },
+      icon("down", 18),
+    ),
+  );
+}
+
 function habitCard(habit, index, total) {
-  const card = el("article", { class: "habit" });
+  const paused = isPausedOn(habit, today);
+  const { current, best } = habitStreaks(habit, today);
+  const card = el("article", { class: `habit${paused ? " habit--paused" : ""}` });
 
   card.append(
     el(
       "div",
       { class: "habit__head" },
-      el("h3", { class: "habit__name", text: habit.name }),
       el(
         "div",
-        { class: "habit__tools" },
+        { class: "habit__id" },
+        el("h3", { class: "habit__name", text: habit.name }),
         el(
-          "button",
-          {
-            type: "button",
-            class: "icon-btn",
-            "data-action": "edit-habit",
-            "data-id": habit.id,
-            "aria-label": `Edit ${habit.name}`,
-          },
-          icon("pencil", 18),
-        ),
-        el(
-          "button",
-          {
-            type: "button",
-            class: "icon-btn",
-            "data-action": "move-up",
-            "data-id": habit.id,
-            "aria-label": `Move ${habit.name} up`,
-            disabled: index === 0,
-          },
-          icon("up", 18),
-        ),
-        el(
-          "button",
-          {
-            type: "button",
-            class: "icon-btn",
-            "data-action": "move-down",
-            "data-id": habit.id,
-            "aria-label": `Move ${habit.name} down`,
-            disabled: index === total - 1,
-          },
-          icon("down", 18),
+          "p",
+          { class: "habit__streaks" },
+          el("span", { text: `Streak ${current}` }),
+          el("span", { text: `Best ${best}` }),
+          paused ? el("span", { class: "habit__badge", text: "Paused" }) : null,
         ),
       ),
+      habitTools(habit, index, total, paused),
     ),
   );
 
-  const weeks = weekStarts(habit);
-  weeks.forEach((weekStart, weekIndex) => {
-    if (weeks.length > 1) {
-      card.append(
-        el("p", {
-          class: "habit__week-label",
-          text: weekIndex === 0 ? "Last week" : "This week",
-        }),
-      );
-    }
-    const row = el("div", { class: "habit__week" });
-    for (let day = 0; day < 7; day += 1) {
-      row.append(dayCell(habit, addDays(weekStart, day), day));
-    }
-    card.append(row);
-  });
+  const row = el("div", { class: "habit__week" });
+  const weekStart = shownWeekStart();
+  for (let day = 0; day < 7; day += 1) {
+    row.append(dayCell(habit, addDays(weekStart, day), day));
+  }
+  card.append(row);
 
   return card;
-}
-
-function onHabitClick(event) {
-  const button = event.target.closest("[data-action]");
-  if (!button) return;
-  if (button.getAttribute("aria-disabled") === "true") return;
-
-  const { action, id, date } = button.dataset;
-  if (action === "toggle-habit") toggleHabitDay(id, date);
-  else if (action === "edit-habit") openHabitDialog(id);
-  else if (action === "move-up") moveHabit(id, -1);
-  else if (action === "move-down") moveHabit(id, 1);
 }
 
 function toggleHabitDay(id, iso) {
   const habits = storage.get("habits", []);
   const habit = habits.find((item) => item.id === id);
-  if (!habit) return;
-  if (!canTickHabitDay(habit, iso)) return;
+  if (!habit || !canTickDay(habit, iso, today)) return;
 
   const ticks = { ...habit.ticks };
   if (ticks[iso]) delete ticks[iso];
@@ -542,12 +597,41 @@ function moveHabit(id, delta) {
   render();
 }
 
+function togglePause(id) {
+  const habits = storage.get("habits", []);
+  const habit = habits.find((item) => item.id === id);
+  if (!habit) return;
+
+  const next = isPausedOn(habit, today) ? withoutPause(habit, today) : withPause(habit, today);
+  storage.set(
+    "habits",
+    habits.map((item) => (item.id === id ? next : item)),
+  );
+  render();
+}
+
+function togglePauseAll() {
+  const habits = storage.get("habits", []);
+  if (habits.length === 0) return;
+
+  const allPaused = habits.every((habit) => isPausedOn(habit, today));
+  storage.set(
+    "habits",
+    habits.map((habit) => {
+      if (allPaused) return withoutPause(habit, today);
+      return isPausedOn(habit, today) ? habit : withPause(habit, today);
+    }),
+  );
+  render();
+}
+
 function openHabitDialog(id) {
   editingHabitId = id || null;
   const habit = id ? storage.get("habits", []).find((item) => item.id === id) : null;
 
   dom.habitDialogTitle.textContent = habit ? "Edit habit" : "New habit";
   dom.habitName.value = habit ? habit.name : "";
+  dom.habitRemove.hidden = !habit;
 
   const days = habit ? dueDaysOn(habit, today) : [1, 2, 3, 4, 5, 6, 7];
   dayInputs.forEach((input) => {
@@ -608,12 +692,139 @@ function onSaveHabit(event) {
       createdAt: today,
       dueDays: [{ since: today, days }],
       ticks: {},
+      pauses: [],
+      streakStart: today,
+      bestFloor: 0,
     };
     storage.set("habits", [...habits, habit]);
   }
 
   dom.habitDialog.close();
   render();
+}
+
+function onRemoveFromEdit() {
+  const id = editingHabitId;
+  if (!id) return;
+  dom.habitDialog.close();
+  askRemoveHabit(id);
+}
+
+function askRemoveHabit(id) {
+  const habit = storage.get("habits", []).find((item) => item.id === id);
+  if (!habit) return;
+
+  const { current, best } = habitStreaks(habit, today);
+  dom.confirmTitle.textContent = "Remove this habit?";
+  dom.confirmText.textContent = `"${habit.name}" moves to the Archive with a streak of ${plural(
+    current,
+    "day",
+  )} and a best of ${plural(best, "day")}. You can restore it later.`;
+  dom.confirmSubmit.textContent = "Remove";
+  pendingConfirm = () => {
+    const habits = storage.get("habits", []);
+    const found = habits.find((item) => item.id === id);
+    if (!found) return;
+    storage.set(
+      "habits",
+      habits.filter((item) => item.id !== id),
+    );
+    storage.set("habitsArchive", [...storage.get("habitsArchive", []), archiveEntry(found, today)]);
+    render();
+  };
+  dom.confirmDialog.showModal();
+}
+
+/* ---------- Archive ---------- */
+
+function archiveRow(entry, atLimit) {
+  const row = el("div", { class: "archive__row" });
+
+  row.append(
+    el(
+      "div",
+      { class: "archive__info" },
+      el("p", { class: "archive__name", text: entry.name }),
+      el("p", {
+        class: "archive__meta",
+        text: `Streak ${entry.currentStreak} · Best ${entry.bestStreak} · Removed ${formatShort(
+          entry.removedAt,
+        )}`,
+      }),
+    ),
+    el(
+      "div",
+      { class: "archive__actions" },
+      el(
+        "button",
+        {
+          type: "button",
+          class: "btn btn--ghost btn--small",
+          "data-action": "restore-habit",
+          "data-id": entry.id,
+          "aria-label": `Restore ${entry.name}`,
+          "aria-describedby": atLimit ? "archive-limit" : null,
+          disabled: atLimit,
+        },
+        "Restore",
+      ),
+      el(
+        "button",
+        {
+          type: "button",
+          class: "btn btn--ghost btn--small",
+          "data-action": "delete-archived",
+          "data-id": entry.id,
+          "aria-label": `Delete ${entry.name} for good`,
+        },
+        "Delete",
+      ),
+    ),
+  );
+
+  return row;
+}
+
+function onArchiveClick(event) {
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
+  const { action, id } = button.dataset;
+
+  if (action === "restore-habit") restoreArchived(id);
+  else if (action === "delete-archived") askDeleteArchived(id);
+}
+
+function restoreArchived(id) {
+  const archive = storage.get("habitsArchive", []);
+  const entry = archive.find((item) => item.id === id);
+  if (!entry) return;
+
+  const habits = storage.get("habits", []);
+  if (habits.length >= MAX_HABITS) return;
+
+  storage.set("habits", [...habits, restoreEntry(entry, today)]);
+  storage.set(
+    "habitsArchive",
+    archive.filter((item) => item.id !== id),
+  );
+  render();
+}
+
+function askDeleteArchived(id) {
+  const entry = storage.get("habitsArchive", []).find((item) => item.id === id);
+  if (!entry) return;
+
+  dom.confirmTitle.textContent = "Delete this habit for good?";
+  dom.confirmText.textContent = `"${entry.name}" and its whole history will be removed. You cannot undo this.`;
+  dom.confirmSubmit.textContent = "Delete";
+  pendingConfirm = () => {
+    storage.set(
+      "habitsArchive",
+      storage.get("habitsArchive", []).filter((item) => item.id !== id),
+    );
+    render();
+  };
+  dom.confirmDialog.showModal();
 }
 
 /* ---------- Render ---------- */
@@ -645,10 +856,30 @@ function renderHabits() {
   dom.habitAdd.disabled = atLimit;
   dom.habitLimit.hidden = !atLimit;
   dom.habitLimit.textContent = `You have ${MAX_HABITS} habits. That is the most for now.`;
+
+  const allPaused = habits.length > 0 && habits.every((habit) => isPausedOn(habit, today));
+  dom.habitPauseAll.hidden = habits.length === 0;
+  dom.habitPauseAll.textContent = allPaused ? "Resume all" : "Pause all";
+  dom.habitPauseAll.setAttribute("aria-label", allPaused ? "Resume all habits" : "Pause all habits");
+}
+
+function renderArchive() {
+  const archive = storage.get("habitsArchive", []);
+  const atLimit = storage.get("habits", []).length >= MAX_HABITS;
+
+  dom.archive.hidden = archive.length === 0;
+  dom.archiveLimit.hidden = archive.length === 0 || !atLimit;
+  dom.archiveList.replaceChildren(
+    ...[...archive].reverse().map((entry) => archiveRow(entry, atLimit)),
+  );
 }
 
 function render() {
+  const habits = storage.get("habits", []);
+
   dom.date.textContent = formatLong(today);
   renderTodos();
+  renderWeekNav(habits.length > 0);
   renderHabits();
+  renderArchive();
 }
