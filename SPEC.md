@@ -1,0 +1,108 @@
+# FIDES — Spec
+
+FIDES is a personal habit, to-do and reflection app for one user.
+
+## Rules
+
+1. After every completed change, commit to Git with a clear message and push to GitHub. Confirm the push succeeded. If it fails, stop and tell the user why.
+2. Keep these rules and the full spec in `SPEC.md`. Read it before every task. Update it when the user changes something.
+3. Build only the stage the user asks for, then stop and tell the user how to test it.
+4. Ask the user if anything is unclear. Do not add features the user did not ask for.
+
+## Tech
+
+- Web app in plain HTML, CSS and JavaScript. No framework.
+- Later wrapped with Capacitor into an Android APK.
+- Works offline. No accounts. No server.
+- All data access goes through one storage module (`js/storage.js`). It has a data version number, so it can be swapped later and updates never wipe data.
+- Use the phone's local date everywhere. Handle midnight and clock changes.
+- Fully responsive on phones and tablets, portrait and landscape.
+- Large tap targets. Supports large text. Never relies on colour alone.
+
+## Design
+
+- Simple and minimal. Accent colour `#D8451A`.
+- Light/dark toggle. Follows the phone on first launch, then remembers the user's choice.
+- Logo: black Times New Roman F inside a thin black circle on white. Drawn as a fixed SVG shape, so it looks the same on every device.
+- Splash screen with the logo and the name FIDES, then the Today screen.
+- Bottom bar: Today, Stats, Reflexio, Settings.
+
+## Today
+
+- To-dos: add, edit, delete, tick. Optional future date. Unfinished ones carry over. Finished ones clear the next day.
+- Habits: maximum 10 current. Add, rename, reorder. Choose which weekdays each is due.
+- Monday to Sunday view. Days not due are faded and cannot be tapped. The user can tick today or yesterday, and tap again to undo. The user can flip back to past weeks.
+- A new habit counts from the day it is added. Changing its days applies from today only.
+- Show current and best streak, counting due days only. A streak breaks only once the chance to tick yesterday has passed.
+- Pause one or all habits (holiday or illness). Paused days do not break streaks or count in stats.
+- Archive removed habits with their streak at removal and best streak. They can be restored (current streak restarts at 0, best is kept) or permanently deleted after confirming.
+
+## Stats
+
+- This week done out of due, a four-week trend, and each habit's completion and streaks.
+- Show bad weeks plainly.
+
+## Reflexio
+
+- Daily mood, one per day. Today can be changed until midnight. Past days are locked. Missed days stay blank.
+- Month calendar with past months. Each day is filled with its mood gradient (top to bottom) and a thin outline. Include a key. Tapping a day names the mood.
+
+| Mood | Gradient |
+| --- | --- |
+| Great | `#D8451A` to `#931827` |
+| Good | `#F98A35` to `#D2520F` |
+| Alright | `#FCC06E` to `#E8862B` |
+| Fine | `#9A9A9E` to `#66666C` |
+| Anxious | `#1B8C9C` to `#0C5878` |
+| Stressed | `#0E628A` to `#08396A` |
+| Lost | `#0A3A66` to `#041D42` |
+| Numb | `#061B36` to `#01060E` |
+
+- Weekly reflection note: written on Sunday only, locks at midnight. Past notes can be read. A missed week stays blank.
+
+## PIN, Settings, Backup
+
+- PIN set on first open. It guards the whole app and locks again when the user leaves. Show a one-time recovery code at setup. The PIN can be changed in Settings.
+- Export and import a backup of all data. Gentle monthly prompt to back up.
+
+## Reminders (packaging stage only, do not build yet)
+
+- Morning 08:00 and evening 21:00. Both changeable and can be switched off.
+- Text is just "Time to check in". The evening one is sent even if everything is done.
+
+## Data model (storage version 1)
+
+One document in `localStorage` under the key `fides.data`:
+
+```js
+{
+  version: 1,                  // data version number
+  createdAt: "ISO date",       // first launch
+  settings: { theme: null },   // "light" | "dark"; null = not chosen yet
+  todos: [],                   // stage 3
+  habits: [],                  // stage 4
+  habitsArchive: [],           // stage 4
+  moods: {},                   // stage 6
+  reflections: {}              // stage 6
+}
+```
+
+Rules of the storage module (`js/storage.js`):
+
+- It is the only code that reads or writes saved data. Screens call `storage.get()`, `storage.set()`, `storage.state()` and `storage.subscribe()`.
+- `DATA_VERSION` is the current version. To change the shape, raise it and add one migration step. Migrations run on load, from the stored version up to `DATA_VERSION`.
+- Missing fields are filled from defaults on load. Existing values are never overwritten by a default.
+- A document from a newer app version is read but not downgraded or rewritten.
+- Data that cannot be parsed is copied to `fides.data.unreadable` before defaults are used, so nothing is destroyed.
+- If `localStorage` is not available, the module keeps data in memory for the session and warns in the console.
+
+## Stages
+
+- **Stage 1 — app shell (done).** `SPEC.md`, project setup, splash screen with logo, bottom bar with four screens, light/dark toggle in Settings, responsive layout, storage module, GitHub Pages.
+- **Stage 2.** PIN, lock on leave, recovery code, change PIN in Settings.
+- **Stage 3.** To-dos.
+- **Stage 4.** Habits, week view, streaks, pause, archive.
+- **Stage 5.** Stats.
+- **Stage 6.** Reflexio: moods, calendar, weekly notes.
+- **Stage 7.** Backup export and import, monthly backup prompt.
+- **Stage 8.** Android packaging with Capacitor: reminders, splash, app icon.

@@ -1,0 +1,256 @@
+/**
+ * FIDES storage module.
+ *
+ * This is the only module that reads or writes saved data. Screens must use
+ * this API, so the storage can be swapped later without touching the UI.
+ *
+ * Everything lives in one JSON document with a version number:
+ *   - DATA_VERSION is the shape the app uses now.
+ *   - To change the shape, raise DATA_VERSION and add one migration step per
+ *     version in MIGRATIONS. Migrations run on load, in order, and never
+ *     discard fields that still exist.
+ *   - Missing fields are filled from the defaults. Saved values are kept.
+ *   - A document from a newer version is returned as it is and is not
+ *     rewritten, so an update can never destroy data.
+ *   - A document that cannot be read is copied to a backup key first.
+ */
+
+/** Current data version. */
+export const DATA_VERSION = 1;
+
+const STORAGE_KEY = "fides.data";
+const BACKUP_KEY = "fides.data.unreadable";
+
+/** @returns {object} A fresh document with default values. */
+function createDefaultState() {
+  return {
+    version: DATA_VERSION,
+    createdAt: new Date().toISOString(),
+    settings: {
+      theme: null, // "light" | "dark"; null = not chosen yet, follow the phone
+    },
+    // Reserved for later stages. Keep the names stable.
+    todos: [],
+    habits: [],
+    habitsArchive: [],
+    moods: {},
+    reflections: {},
+  };
+}
+
+/**
+ * Migration steps, keyed by the version they produce.
+ * Example: MIGRATIONS[2] turns a version 1 document into a version 2 document.
+ * @type {Record<number, (data: object) => object>}
+ */
+const MIGRATIONS = {};
+
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function clone(value) {
+  if (typeof structuredClone === "function") return structuredClone(value);
+  return JSON.parse(JSON.stringify(value));
+}
+
+/* ---------- Adapter: the only place that touches the browser storage ---------- */
+
+const memoryStore = new Map();
+let useLocalStorage = false;
+
+try {
+  const probe = "__fides_probe__";
+  window.localStorage.setItem(probe, "1");
+  window.localStorage.removeItem(probe);
+  useLocalStorage = true;
+} catch (error) {
+  console.warn("FIDES: local storage is not available. Data is kept in memory only.", error);
+}
+
+const adapter = {
+  read() {
+    if (useLocalStorage) return window.localStorage.getItem(STORAGE_KEY);
+    return memoryStore.has(STORAGE_KEY) ? memoryStore.get(STORAGE_KEY) : null;
+  },
+  write(text) {
+    if (useLocalStorage) {
+      window.localStorage.setItem(STORAGE_KEY, text);
+      return;
+    }
+    memoryStore.set(STORAGE_KEY, text);
+  },
+  backupUnreadable(text) {
+    if (!text) return;
+    try {
+      if (useLocalStorage) window.localStorage.setItem(BACKUP_KEY, text);
+      else memoryStore.set(BACKUP_KEY, text);
+    } catch (error) {
+      console.warn("FIDES: could not save a copy of unreadable data.", error);
+    }
+  },
+};
+
+/* ---------- Document helpers ---------- */
+
+function normalize(raw) {
+  const defaults = createDefaultState();
+  const out = { ...defaults, ...raw };
+
+  out.settings = {
+    ...defaults.settings,
+    ...(isPlainObject(raw.settings) ? raw.settings : {}),
+  };
+  out.createdAt = typeof raw.createdAt === "string" ? raw.createdAt : defaults.createdAt;
+
+  for (const key of ["todos", "habits", "habitsArchive"]) {
+    if (!Array.isArray(out[key])) out[key] = defaults[key];
+  }
+  for (const key of ["moods", "reflections"]) {
+    if (!isPlainObject(out[key])) out[key] = defaults[key];
+  }
+
+  return out;
+}
+
+function readDocument() {
+  const text = adapter.read();
+  if (!text) return null;
+
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    console.warn("FIDES: saved data could not be read. A copy is kept in " + BACKUP_KEY + ".", error);
+    adapter.backupUnreadable(text);
+    return null;
+  }
+
+  if (!isPlainObject(parsed)) {
+    console.warn("FIDES: saved data has an unexpected shape. A copy is kept in " + BACKUP_KEY + ".");
+    adapter.backupUnreadable(text);
+    return null;
+  }
+
+  const storedVersion = Number.isInteger(parsed.version) ? parsed.version : 0;
+
+  if (storedVersion > DATA_VERSION) {
+    // Data from a newer app version: read it, do not change it.
+    console.warn("FIDES: saved data is newer than this app. It will not be changed.");
+    return { data: normalize(parsed), keepVersion: true };
+  }
+
+  let data = parsed;
+  for (let version = storedVersion; version < DATA_VERSION; version += 1) {
+    const step = MIGRATIONS[version + 1];
+    if (typeof step === "function") data = step(data);
+  }
+
+  return { data: normalize(data), keepVersion: false };
+}
+
+/* ---------- Path helpers ---------- */
+
+function getValue(target, path) {
+  return path.split(".").reduce((value, key) => {
+    return isPlainObject(value) && key in value ? value[key] : undefined;
+  }, target);
+}
+
+function setValue(target, path, value) {
+  const keys = path.split(".");
+  let current = target;
+  for (let index = 0; index < keys.length - 1; index += 1) {
+    const key = keys[index];
+    if (!isPlainObject(current[key])) current[key] = {};
+    current = current[key];
+  }
+  current[keys[keys.length - 1]] = value;
+}
+
+/* ---------- Public API ---------- */
+
+let state = null;
+const listeners = new Set();
+
+function ensureLoaded() {
+  if (state) return;
+  const result = readDocument();
+  if (result) {
+    state = result.data;
+    if (!result.keepVersion) persist();
+  } else {
+    state = createDefaultState();
+    persist();
+  }
+}
+
+function persist() {
+  try {
+    adapter.write(JSON.stringify(state));
+  } catch (error) {
+    console.warn("FIDES: data could not be saved.", error);
+  }
+}
+
+function notify() {
+  const snapshot = storage.state();
+  listeners.forEach((listener) => {
+    try {
+      listener(snapshot);
+    } catch (error) {
+      console.error("FIDES: a storage listener failed.", error);
+    }
+  });
+}
+
+export const storage = {
+  /** Loads the document once. Safe to call many times. */
+  init() {
+    ensureLoaded();
+    return storage.state();
+  },
+
+  /** @returns {object} A copy of the whole document. Changes to it are not saved. */
+  state() {
+    ensureLoaded();
+    return clone(state);
+  },
+
+  /**
+   * @param {string} path Dotted path, for example "settings.theme".
+   * @param {*} fallback Value to use when nothing is saved.
+   */
+  get(path, fallback = null) {
+    ensureLoaded();
+    const value = getValue(state, path);
+    return value === undefined ? fallback : value;
+  },
+
+  /** Sets one value and saves at once. */
+  set(path, value) {
+    ensureLoaded();
+    setValue(state, path, value);
+    persist();
+    notify();
+    return value;
+  },
+
+  /** Saves a whole document. Used by backup import in a later stage. */
+  replace(nextState) {
+    state = normalize(isPlainObject(nextState) ? nextState : {});
+    state.version = DATA_VERSION;
+    persist();
+    notify();
+    return storage.state();
+  },
+
+  /** Calls back with a copy of the document after every change. */
+  subscribe(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+
+  /** Name of the saved document, for backup export in a later stage. */
+  key: STORAGE_KEY,
+};
