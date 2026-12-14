@@ -4,7 +4,7 @@ FIDES is a personal habit, to-do and reflection app for one user.
 
 ## Rules
 
-1. After every completed change, commit to Git with a clear message and push to GitHub. Confirm the push succeeded. If it fails, stop and tell the user why.
+1. After every completed change, commit to Git with a clear message and push to `main` on GitHub. Show that the local commit matches `origin/main`. If the push fails, stop and tell the user why.
 2. Keep these rules and the full spec in `SPEC.md`. Read it before every task. Update it when the user changes something.
 3. Build only the stage the user asks for, then stop and tell the user how to test it.
 4. Ask the user if anything is unclear. Do not add features the user did not ask for.
