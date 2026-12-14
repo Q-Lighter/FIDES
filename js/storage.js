@@ -13,10 +13,16 @@
  *   - A document from a newer version is returned as it is and is not
  *     rewritten, so an update can never destroy data.
  *   - A document that cannot be read is copied to a backup key first.
+ *
+ * Version 2 adds to-dos and habits:
+ *   todo:  { id, title, dueDate, doneOn, createdAt }
+ *   habit: { id, name, createdAt, dueDays: [{ since, days }], ticks: { "YYYY-MM-DD": true } }
  */
 
+import { isISODate, localISO } from "./dates.js";
+
 /** Current data version. */
-export const DATA_VERSION = 1;
+export const DATA_VERSION = 2;
 
 const STORAGE_KEY = "fides.data";
 const BACKUP_KEY = "fides.data.unreadable";
@@ -29,9 +35,9 @@ function createDefaultState() {
     settings: {
       theme: null, // "light" | "dark"; null = not chosen yet, follow the phone
     },
-    // Reserved for later stages. Keep the names stable.
     todos: [],
     habits: [],
+    // Reserved for later stages. Keep the names stable.
     habitsArchive: [],
     moods: {},
     reflections: {},
@@ -40,10 +46,17 @@ function createDefaultState() {
 
 /**
  * Migration steps, keyed by the version they produce.
- * Example: MIGRATIONS[2] turns a version 1 document into a version 2 document.
  * @type {Record<number, (data: object) => object>}
  */
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  2: (data) => ({
+    ...data,
+    // Version 1 saved these as empty arrays. The entry shape guard in
+    // normalize() is new, so no saved values need to change here.
+    todos: Array.isArray(data.todos) ? data.todos : [],
+    habits: Array.isArray(data.habits) ? data.habits : [],
+  }),
+};
 
 function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -52,6 +65,57 @@ function isPlainObject(value) {
 function clone(value) {
   if (typeof structuredClone === "function") return structuredClone(value);
   return JSON.parse(JSON.stringify(value));
+}
+
+/* ---------- Entry shapes ---------- */
+
+function normalizeTodo(raw) {
+  if (!isPlainObject(raw)) return null;
+  if (typeof raw.id !== "string" || typeof raw.title !== "string") return null;
+  const title = raw.title.trim();
+  if (!title) return null;
+
+  return {
+    id: raw.id,
+    title,
+    dueDate: isISODate(raw.dueDate) ? raw.dueDate : null,
+    doneOn: isISODate(raw.doneOn) ? raw.doneOn : null,
+    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString(),
+  };
+}
+
+function normalizeHabit(raw) {
+  if (!isPlainObject(raw)) return null;
+  if (typeof raw.id !== "string" || typeof raw.name !== "string") return null;
+  const name = raw.name.trim();
+  if (!name) return null;
+
+  const history = Array.isArray(raw.dueDays) ? raw.dueDays : [];
+  const dueDays = history
+    .filter((entry) => isPlainObject(entry) && isISODate(entry.since) && Array.isArray(entry.days))
+    .map((entry) => ({
+      since: entry.since,
+      days: [...new Set(entry.days.map(Number).filter((day) => day >= 1 && day <= 7))].sort(
+        (a, b) => a - b,
+      ),
+    }))
+    .filter((entry) => entry.days.length > 0)
+    .sort((a, b) => a.since.localeCompare(b.since));
+
+  const ticks = {};
+  if (isPlainObject(raw.ticks)) {
+    for (const [day, value] of Object.entries(raw.ticks)) {
+      if (value && isISODate(day)) ticks[day] = true;
+    }
+  }
+
+  return {
+    id: raw.id,
+    name,
+    createdAt: isISODate(raw.createdAt) ? raw.createdAt : (dueDays[0]?.since ?? localISO()),
+    dueDays,
+    ticks,
+  };
 }
 
 /* ---------- Adapter: the only place that touches the browser storage ---------- */
@@ -110,6 +174,9 @@ function normalize(raw) {
     if (!isPlainObject(out[key])) out[key] = defaults[key];
   }
 
+  out.todos = out.todos.map(normalizeTodo).filter(Boolean);
+  out.habits = out.habits.map(normalizeHabit).filter(Boolean);
+
   return out;
 }
 
@@ -146,7 +213,10 @@ function readDocument() {
     if (typeof step === "function") data = step(data);
   }
 
-  return { data: normalize(data), keepVersion: false };
+  // The document now has the current shape, so it carries the current version.
+  const migrated = normalize(data);
+  migrated.version = DATA_VERSION;
+  return { data: migrated, keepVersion: false };
 }
 
 /* ---------- Path helpers ---------- */

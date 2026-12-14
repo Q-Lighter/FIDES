@@ -32,6 +32,7 @@ FIDES is a personal habit, to-do and reflection app for one user.
 - To-dos: add, edit, delete, tick. Optional future date. Unfinished ones carry over. Finished ones clear the next day.
 - Habits: maximum 10 current. Add, rename, reorder. Choose which weekdays each is due.
 - Monday to Sunday view. Days not due are faded and cannot be tapped. The user can tick today or yesterday, and tap again to undo. The user can flip back to past weeks.
+- On Monday, yesterday is in last week. The habit row then also shows last week, so yesterday can still be ticked.
 - A new habit counts from the day it is added. Changing its days applies from today only.
 - Show current and best streak, counting due days only. A streak breaks only once the chance to tick yesterday has passed.
 - Pause one or all habits (holiday or illness). Paused days do not break streaks or count in stats.
@@ -70,22 +71,32 @@ FIDES is a personal habit, to-do and reflection app for one user.
 - Morning 08:00 and evening 21:00. Both changeable and can be switched off.
 - Text is just "Time to check in". The evening one is sent even if everything is done.
 
-## Data model (storage version 1)
+## Data model (storage version 2)
 
 One document in `localStorage` under the key `fides.data`:
 
 ```js
 {
-  version: 1,                  // data version number
+  version: 2,                  // data version number
   createdAt: "ISO date",       // first launch
   settings: { theme: null },   // "light" | "dark"; null = not chosen yet
-  todos: [],                   // stage 3
-  habits: [],                  // stage 4
+  todos: [                     // stage 2
+    { id, title, dueDate, doneOn, createdAt }
+  ],
+  habits: [                    // stage 2
+    { id, name, createdAt, dueDays: [ { since, days } ], ticks: { "YYYY-MM-DD": true } }
+  ],
   habitsArchive: [],           // stage 4
   moods: {},                   // stage 6
   reflections: {}              // stage 6
 }
 ```
+
+- All dates are local dates on the phone: `"YYYY-MM-DD"`.
+- `todo.dueDate` is the day it appears on Today, or `null` for any day. `todo.doneOn` is the day it was ticked, or `null`. A finished to-do is hidden from the next day on.
+- `habit.createdAt` is the local date the habit was added. A new habit counts from that day.
+- `habit.dueDays` is a history, oldest first. Each entry says from which date (`since`) which weekdays are due (1 = Monday … 7 = Sunday). A change adds an entry with today as `since` and keeps every older entry, so past days keep the days they had.
+- `habit.ticks` holds one key per ticked local date.
 
 Rules of the storage module (`js/storage.js`):
 
@@ -99,9 +110,9 @@ Rules of the storage module (`js/storage.js`):
 ## Stages
 
 - **Stage 1 — app shell (done).** `SPEC.md`, project setup, splash screen with logo, bottom bar with four screens, light/dark toggle in Settings, responsive layout, storage module, GitHub Pages.
-- **Stage 2.** PIN, lock on leave, recovery code, change PIN in Settings.
-- **Stage 3.** To-dos.
-- **Stage 4.** Habits, week view, streaks, pause, archive.
+- **Stage 2 — to-dos and habits on Today (done).** Add, edit, delete and tick to-dos, with an optional date and an Upcoming list. Add, rename and reorder habits, choose due weekdays, tick today or yesterday. `SPEC.md` data model raised to version 2.
+- **Stage 3.** PIN, lock on leave, recovery code, change PIN in Settings.
+- **Stage 4.** Streaks, pause, archive, and flipping back to past weeks.
 - **Stage 5.** Stats.
 - **Stage 6.** Reflexio: moods, calendar, weekly notes.
 - **Stage 7.** Backup export and import, monthly backup prompt.
