@@ -192,9 +192,13 @@ async function onExportSubmit(event) {
     const exportedAt = now.toISOString();
     const backup = buildBackup(storage.state(), exportedAt);
     const text = await encodeBackup(backup, protect ? password : "");
-    saveTextFile(`fides-backup-${localISO(now)}.json`, text);
+    const saved = await saveTextFile(`fides-backup-${localISO(now)}.json`, text);
+    if (dom.exportDialog.open) dom.exportDialog.close();
+    if (!saved) {
+      showMessage("Export cancelled. Nothing was saved.");
+      return;
+    }
     storage.set("security.backup.lastAt", exportedAt);
-    dom.exportDialog.close();
     showMessage("Backup saved.");
     refreshBackupUi();
   } catch (error) {
@@ -259,6 +263,12 @@ function showImportSummary(backup) {
   ];
   dom.importSummary.replaceChildren(...lines.map((line) => el("p", { text: line })));
   openImportDialog("summary", "Check this summary. Nothing changes until you confirm.");
+}
+
+/** Opens the import file picker from Settings or from the first-run offer. */
+export function openImportBackup() {
+  if (importBusy) return;
+  return onImportClick();
 }
 
 async function onImportClick() {

@@ -22,7 +22,7 @@ import {
 
 function sampleState() {
   return {
-    version: 5,
+    version: 6,
     createdAt: "2026-11-01T09:00:00.000Z",
     settings: { theme: "dark" },
     todos: [
@@ -79,7 +79,7 @@ test("plain backup: one file with everything except PIN and recovery hashes", as
   const text = await encodeBackup(backup, "");
   const raw = JSON.parse(text);
   assert.equal(raw.encrypted, false);
-  assert.equal(raw.version, 5);
+  assert.equal(raw.version, DATA_VERSION);
   assert.equal(raw.exportedAt, "2026-12-15T10:00:00.000Z");
   // The PIN and recovery hashes are not in the file.
   assert.equal("security" in raw, false);
@@ -103,7 +103,7 @@ test("backup summary shows counts, dates and the export date", () => {
   const backup = buildBackup(sampleState(), "2026-12-15T10:00:00.000Z");
   const summary = summarizeBackup(backup);
 
-  assert.equal(summary.version, 5);
+  assert.equal(summary.version, DATA_VERSION);
   assert.equal(summary.exportedAt, "2026-12-15T10:00:00.000Z");
   assert.equal(summary.habits, 1);
   assert.equal(summary.archived, 1);
@@ -125,7 +125,7 @@ test("password-protected backup uses PBKDF2 and AES-GCM and needs the password",
   assert.equal(text.includes("Call"), false);
 
   assert.equal(raw.format, BACKUP_FORMAT);
-  assert.equal(raw.version, 5);
+  assert.equal(raw.version, DATA_VERSION);
   assert.equal(raw.encrypted, true);
   assert.equal(raw.kdf.name, "PBKDF2");
   assert.equal(raw.kdf.hash, "SHA-256");

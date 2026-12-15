@@ -1,0 +1,45 @@
+# Dependencies and generated web build
+node_modules/
+www/
+
+# Android build output and local machine files
+android/.gradle/
+android/.kotlin/
+.kotlin/
+android/.idea/
+android/build/
+android/app/build/
+android/captures/
+android/.cxx/
+android/local.properties
+local.properties
+android/*.iml
+android/app/*.iml
+*.hprof
+
+# Keystores, passwords and signing files: NEVER commit these
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pepk
+*.apk
+*.aab
+keystore.properties
+key.properties
+signing.properties
+**/keystore.properties
+**/key.properties
+**/signing.properties
+*.signing
+.signing/
+signing/
+passwords*
+*password*.txt
+.env
+.env.*
+
+# OS, editor and local debug files
+.DS_Store
+Thumbs.db
+shots/

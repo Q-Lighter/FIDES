@@ -5,6 +5,23 @@
   "type": "module",
   "description": "FIDES habit, to-do and reflection app",
   "scripts": {
-    "test": "node --test tests/habits.test.js tests/reflexio.test.js tests/stats.test.js tests/security.test.js tests/backup.test.js"
+    "test": "node --test tests/habits.test.js tests/reflexio.test.js tests/stats.test.js tests/security.test.js tests/backup.test.js tests/reminders.test.js",
+    "build": "node scripts/build-web.mjs",
+    "sync": "npm run build && cap sync android",
+    "android:open": "npm run sync && cap open android",
+    "android:debug": "npm run sync && node scripts/gradle.mjs assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/local-notifications": "9.0.0",
+    "@capacitor/preferences": "9.0.2",
+    "@capacitor/share": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0",
+    "sharp": "0.35.6"
   }
 }

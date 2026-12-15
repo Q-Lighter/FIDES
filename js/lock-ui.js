@@ -6,6 +6,7 @@
  */
 
 import { storage } from "./storage.js";
+import { isNativePlatform } from "./native.js";
 import {
   afterWrongAttempt,
   freshGuard,
@@ -33,6 +34,7 @@ const LOCK_VIEWS = [
 const dom = {};
 let unlocked = false;
 let onUnlocked = null;
+let onImportBackup = null;
 let waitTimer = null;
 let busy = false;
 let pinBusy = false;
@@ -42,6 +44,8 @@ let resetReturn = "unlock-form";
 
 export function initLock(options = {}) {
   onUnlocked = typeof options.onUnlocked === "function" ? options.onUnlocked : () => {};
+  onImportBackup =
+    typeof options.onImportBackup === "function" ? options.onImportBackup : () => {};
 
   dom.screen = document.getElementById("lock-screen");
   dom.app = document.getElementById("app");
@@ -81,6 +85,7 @@ export function initLock(options = {}) {
   dom.codeTitle = document.getElementById("code-title");
   dom.codeShow = document.getElementById("recovery-code-show");
   dom.codeSaved = document.getElementById("code-saved");
+  dom.codeImport = document.getElementById("code-import");
 
   dom.resetStep1 = document.getElementById("reset-step1");
   dom.resetStep2 = document.getElementById("reset-step2");
@@ -196,6 +201,7 @@ function clearSensitiveFields() {
   dom.resetpinPin.value = "";
   dom.resetpinConfirm.value = "";
   dom.codeShow.textContent = "";
+  if (dom.codeImport) dom.codeImport.hidden = true;
   dom.pinCurrent.value = "";
   dom.pinNew.value = "";
   dom.pinNewConfirm.value = "";
@@ -300,6 +306,8 @@ async function onSetupSubmit(event) {
     dom.setupConfirm.value = "";
     dom.codeTitle.textContent = "Your recovery code";
     dom.codeShow.textContent = code;
+    // On the phone's first run, offer to bring in a backup from the web app.
+    if (dom.codeImport) dom.codeImport.hidden = !isNativePlatform();
     showView("code-view");
   } catch (error) {
     showError(dom.setupError, "The PIN could not be saved. Try again.");
@@ -436,6 +444,7 @@ async function onResetPinSubmit(event) {
     dom.resetpinConfirm.value = "";
     dom.codeTitle.textContent = "Your new recovery code";
     dom.codeShow.textContent = code;
+    if (dom.codeImport) dom.codeImport.hidden = true;
     showView("code-view");
   } catch (error) {
     showError(dom.resetpinError, "The new PIN could not be saved. Try again.");
@@ -447,7 +456,15 @@ async function onResetPinSubmit(event) {
 
 function onCodeSaved() {
   dom.codeShow.textContent = "";
+  if (dom.codeImport) dom.codeImport.hidden = true;
   unlockApp();
+}
+
+function onCodeImport() {
+  dom.codeShow.textContent = "";
+  if (dom.codeImport) dom.codeImport.hidden = true;
+  unlockApp();
+  onImportBackup();
 }
 
 /* ---------- Reset after losing PIN and recovery code ---------- */
@@ -533,6 +550,7 @@ function wire() {
   dom.recoveryForm.addEventListener("submit", onRecoverySubmit);
   dom.resetpinForm.addEventListener("submit", onResetPinSubmit);
   dom.codeSaved.addEventListener("click", onCodeSaved);
+  if (dom.codeImport) dom.codeImport.addEventListener("click", onCodeImport);
 
   dom.forgotPin.addEventListener("click", () => {
     dom.recoveryCode.value = "";

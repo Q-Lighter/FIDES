@@ -1,12 +1,52 @@
 /**
  * File saving and opening for backups.
  *
- * This is the only module that touches files. When FIDES is packaged for
- * Android, only this module needs to change.
+ * This is the only module that touches files. In the Android app it uses
+ * Capacitor Filesystem to write the backup to the cache folder and Share to
+ * open Android's share sheet (Files, Drive and other apps). Import opens
+ * Android's file picker. In a browser it uses a normal download and file input.
  */
 
-/** Saves text as a file download in the browser. */
-export function saveTextFile(filename, text, mime = "application/json") {
+import { isNativePlatform, loadNativePlugins } from "./native.js";
+
+function isCancelError(error) {
+  const text = `${error && error.code ? error.code : ""} ${error && error.message ? error.message : ""}`;
+  return /cancel/i.test(text);
+}
+
+/**
+ * Saves text as a backup file or opens the phone's share sheet.
+ * @returns {Promise<boolean>} false when the user cancelled the share sheet.
+ */
+export async function saveTextFile(filename, text, mime = "application/json") {
+  if (isNativePlatform()) {
+    const native = await loadNativePlugins();
+    if (native) {
+      const written = await native.Filesystem.writeFile({
+        path: filename,
+        data: text,
+        directory: "CACHE",
+        encoding: "utf8",
+      });
+      let uri = written && written.uri;
+      if (!uri) {
+        const located = await native.Filesystem.getUri({ path: filename, directory: "CACHE" });
+        uri = located.uri;
+      }
+      try {
+        await native.Share.share({
+          title: "FIDES backup",
+          dialogTitle: "Save or send backup",
+          files: [uri],
+        });
+      } catch (error) {
+        if (isCancelError(error)) return false;
+        throw error;
+      }
+      return true;
+    }
+  }
+
   const blob = new Blob([text], { type: mime });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -17,11 +57,12 @@ export function saveTextFile(filename, text, mime = "application/json") {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
 }
 
 let picking = false;
 
-/** True while the file picker is open, so the app does not lock mid-import. */
+/** True while a file picker is open, so the app does not lock mid-import. */
 export function isFilePickerOpen() {
   return picking;
 }
@@ -30,7 +71,26 @@ export function isFilePickerOpen() {
  * Opens the file picker and reads one text file.
  * @returns {Promise<{name: string, text: string}|null>} null when cancelled.
  */
-export function openTextFile() {
+export async function openTextFile() {
+  if (isNativePlatform()) {
+    const native = await loadNativePlugins();
+    if (native) {
+      picking = true;
+      try {
+        const picked = await native.Fides.pickBackupFile();
+        if (!picked || typeof picked.text !== "string") return null;
+        return {
+          name: typeof picked.name === "string" && picked.name ? picked.name : "backup.json",
+          text: picked.text,
+        };
+      } catch (error) {
+        return { name: "", text: null };
+      } finally {
+        picking = false;
+      }
+    }
+  }
+
   return new Promise((resolve) => {
     picking = true;
     const input = document.createElement("input");

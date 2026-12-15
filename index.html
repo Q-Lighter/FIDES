@@ -170,6 +170,9 @@
           <button class="btn btn--primary lock__submit" type="button" id="code-saved">
             I've saved it
           </button>
+          <button class="btn btn--ghost lock__submit" type="button" id="code-import" hidden>
+            Import backup
+          </button>
         </div>
 
         <div class="lock__form" id="reset-step1" hidden>
@@ -413,6 +416,87 @@
             </div>
           </div>
 
+          <div class="section" id="reminders-section">
+            <h2 class="section__title" id="reminders-title">Reminders</h2>
+            <div class="card">
+              <div class="setting setting--reminder">
+                <span class="setting__text">
+                  <label class="setting__label" for="reminder-morning-toggle">Morning</label>
+                  <span class="setting__hint">Daily: “Time to check in”</span>
+                </span>
+                <span class="setting__control">
+                  <input
+                    class="time-input"
+                    type="time"
+                    id="reminder-morning-time"
+                    aria-label="Morning reminder time"
+                  />
+                  <input
+                    class="switch"
+                    type="checkbox"
+                    id="reminder-morning-toggle"
+                    role="switch"
+                    aria-label="Morning reminder"
+                  />
+                </span>
+              </div>
+              <div class="setting setting--reminder">
+                <span class="setting__text">
+                  <label class="setting__label" for="reminder-evening-toggle">Evening</label>
+                  <span class="setting__hint">Daily: “Time to check in”</span>
+                </span>
+                <span class="setting__control">
+                  <input
+                    class="time-input"
+                    type="time"
+                    id="reminder-evening-time"
+                    aria-label="Evening reminder time"
+                  />
+                  <input
+                    class="switch"
+                    type="checkbox"
+                    id="reminder-evening-toggle"
+                    role="switch"
+                    aria-label="Evening reminder"
+                  />
+                </span>
+              </div>
+              <p class="setting__status reminder-next" id="next-reminder">Reminders are off.</p>
+              <p class="setting__hint reminder-line" id="exact-alarm-status" hidden></p>
+              <div class="reminder-actions" id="exact-settings-row" hidden>
+                <button class="btn btn--ghost btn--small" type="button" id="allow-exact">
+                  Allow exact times
+                </button>
+              </div>
+              <div class="reminder-block" id="permission-explain" hidden>
+                <p class="setting__hint">
+                  Android needs notification permission to show reminders. FIDES sends at most two a
+                  day, at the times you choose.
+                </p>
+                <div class="reminder-actions">
+                  <button class="btn btn--primary btn--small" type="button" id="permission-allow">
+                    Allow notifications
+                  </button>
+                  <button class="btn btn--ghost btn--small" type="button" id="permission-not-now">
+                    Not now
+                  </button>
+                </div>
+              </div>
+              <div class="reminder-block" id="notification-settings-row" hidden>
+                <p class="setting__hint" id="notification-blocked"></p>
+                <div class="reminder-actions">
+                  <button class="btn btn--ghost btn--small" type="button" id="open-notification-settings">
+                    Open phone settings
+                  </button>
+                </div>
+              </div>
+              <p class="setting__status" id="reminder-message" role="status" hidden></p>
+            </div>
+            <p class="setting__note" id="reminder-unsupported" hidden>
+              Reminders are sent by the Android app. They do not run in the browser.
+            </p>
+          </div>
+
           <div class="section">
             <h2 class="section__title" id="security-title">PIN and security</h2>
             <div class="card">
@@ -449,6 +533,10 @@
                   </button>
                 </span>
               </div>
+              <p class="setting__note">
+                On the phone, Export opens the share menu so you can save the file or send it to
+                Drive. Import opens the phone's file picker, where you can choose a backup.
+              </p>
             </div>
             <p class="setting__status" id="backup-message" role="status" hidden></p>
           </div>

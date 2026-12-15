@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FIDES</string>
+    <string name="title_activity_main">FIDES</string>
+    <string name="package_name">com.jamie.fides</string>
+    <string name="custom_url_scheme">com.jamie.fides</string>
+</resources>

@@ -4,7 +4,7 @@ FIDES is a personal habit, to-do and reflection app for one user.
 
 ## Rules
 
-1. After every completed change, commit to Git with a clear message and push to `main` on GitHub. Show that the local commit matches `origin/main`. If the push fails, stop and tell the user why.
+1. After every completed change, commit to Git with a clear message and push to `main` on GitHub. Show that the local commit matches `origin/main`. If the push fails, stop and tell the user why. Stage 7 exception: the Android work is on branch `android`; commit and push to `android`, and do not merge into `main` until the user says so. `main` stays at tag `web-version-final`.
 2. Keep these rules and the full spec in `SPEC.md`. Read it before every task. Update it when the user changes something.
 3. Build only the stage the user asks for, then stop and tell the user how to test it.
 4. Ask the user if anything is unclear. Do not add features the user did not ask for.
@@ -12,9 +12,9 @@ FIDES is a personal habit, to-do and reflection app for one user.
 ## Tech
 
 - Web app in plain HTML, CSS and JavaScript. No framework.
-- Later wrapped with Capacitor into an Android APK.
+- Wrapped with Capacitor 9 into an Android app on the `android` branch. The web code stays the single source.
 - Works offline. No accounts. No server.
-- All data access goes through one storage module (`js/storage.js`). It has a data version number, so it can be swapped later and updates never wipe data.
+- All data access goes through one storage module (`js/storage.js`). It has a data version number, so it can be swapped later and updates never wipe data. In a browser it uses `localStorage`; on Android it uses Capacitor Preferences behind the same module.
 - Use the phone's local date everywhere. Handle midnight and clock changes.
 - Fully responsive on phones and tablets, portrait and landscape.
 - Large tap targets. Supports large text. Never relies on colour alone.
@@ -47,7 +47,7 @@ FIDES is a personal habit, to-do and reflection app for one user.
 - Four-week trend: simple CSS bars for this week and the three before it, oldest on the left, with the percentage and the week's start date on each. The current week is highlighted and marked "This week". A week with nothing due says "Nothing due". A text version (for example "Week of 7 Dec: 78%") is shown for accessibility. No chart library.
 - Each current habit: due days done in the last four weeks out of due, with a thin progress bar, the current streak and the best streak. Paused habits show a "Paused" badge and dashed border. Archived habits do not appear.
 - Weekly line: the weekly "X of Y, percent" figure (or "Nothing due") is shown in Reflexio's "Past notes" list for each note, worked out from the current habits.
-- Stats are computed from saved data only. The data model stays at version 4.
+- Stats are computed from saved data only.
 
 ## Reflexio
 
@@ -94,20 +94,33 @@ FIDES is a personal habit, to-do and reflection app for one user.
 - Gentle monthly prompt: if there has never been a backup, or the last one was over 30 days ago, a dismissible reminder shows on Today at most once a day. Settings shows the date of the last backup.
 - Reflexio stays unlocked until the PIN stage is done.
 
-## Reminders (packaging stage only, do not build yet)
+## Reminders
 
-- Morning 08:00 and evening 21:00. Both changeable and can be switched off.
-- Text is just "Time to check in". The evening one is sent even if everything is done.
+- Two repeating daily local notifications: morning 08:00 and evening 21:00. Each has its own on/off switch and time in Settings. Both start off.
+- The notification text for both is exactly "Time to check in". The evening one is sent even if everything is done.
+- Changing a time or switch takes effect immediately by cancelling and rescheduling both reminder ids (1001 morning, 1002 evening). Settings shows the next reminder time, for example "Next reminder: today at 21:00".
+- Android 13 and above: permission is requested at a calm moment, only after the user turns a reminder on and reads a short explanation. "Not now" leaves the reminder off. If permission is refused, Settings shows a clear note and an "Open phone settings" button; the rest of the app still works.
+- FIDES asks for exact alarms when available. If the exact-alarm permission is not granted or is declined, reminders use approximate times and Settings says "Approximate times are on. Android can send reminders a few minutes late." with an "Allow exact times" button. When exact is granted, Settings says "Exact times are on."
+- Tapping a notification opens FIDES and locks it, so the PIN is asked as normal.
+- On start, unlock, app resume and backup import, the app checks permission and exact-alarm status, then reschedules the reminders from saved settings.
+- Reboot: the Local Notifications plugin's `LocalNotificationRestoreReceiver` listens for `BOOT_COMPLETED`, `LOCKED_BOOT_COMPLETED` and `QUICKBOOT_POWERON` and reschedules stored repeating notifications. The merged manifest includes `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `POST_NOTIFICATIONS` and `SCHEDULE_EXACT_ALARM`. One-shot notifications due while the phone is off are dropped by the plugin; FIDES only uses repeating daily reminders. This was checked in the plugin source and merged manifest, not yet on a physical phone.
+- In a browser, reminder controls are shown disabled with a note that reminders run only in the Android app.
 
-## Data model (storage version 5)
+## Data model (storage version 6)
 
 One document in `localStorage` under the key `fides.data`:
 
 ```js
 {
-  version: 5,                  // data version number
+  version: 6,                  // data version number
   createdAt: "ISO date",       // first launch
-  settings: { theme: null },   // "light" | "dark"; null = not chosen yet
+  settings: {
+    theme: null,               // "light" | "dark"; null = not chosen yet
+    reminders: {               // both start off; times are 24-hour local time "HH:MM"
+      morning: { enabled: false, time: "08:00" },
+      evening: { enabled: false, time: "21:00" }
+    }
+  },
   todos: [
     { id, title, dueDate, doneOn, createdAt }
   ],
@@ -152,10 +165,25 @@ Rules of the storage module (`js/storage.js`):
 
 - It is the only code that reads or writes saved data. Screens call `storage.get()`, `storage.set()`, `storage.state()` and `storage.subscribe()`.
 - `DATA_VERSION` is the current version. To change the shape, raise it and add one migration step. Migrations run on load, from the stored version up to `DATA_VERSION`.
-- Missing fields are filled from defaults on load. Existing values are never overwritten by a default.
+- Missing fields are filled from defaults on load. Existing values are never overwritten by a default. Version 6 migration adds `settings.reminders` with both reminders off and the default times.
+- On Android the same document is stored with Capacitor Preferences under `fides.data`. Native loading is asynchronous (`await storage.ready()` before first render); writes update memory at once, queue `Preferences.set`, and flush on `pagehide`. In a browser `localStorage` is used as before.
 - A document from a newer app version is read but not downgraded or rewritten.
 - Data that cannot be parsed is copied to `fides.data.unreadable` before defaults are used, so nothing is destroyed.
-- If `localStorage` is not available, the module keeps data in memory for the session and warns in the console.
+- If neither native storage nor `localStorage` is available, the module keeps data in memory for the session and warns in the console.
+
+## Android packaging
+
+- App name FIDES, app ID `com.jamie.fides` (valid reverse-domain form; cannot change after Play Store publishing).
+- Capacitor 9.2.0 with `@capacitor/android` 9.2.0, `@capacitor/app` 9.0.2, `@capacitor/local-notifications` 9.0.0, `@capacitor/preferences` 9.0.2, `@capacitor/filesystem` 9.0.0, `@capacitor/share` 9.0.2. Android minSdk 26, compile/target SDK 37. Requires Node 24+ and JDK 17+ (built with JDK 21).
+- Build scripts: `npm run build` copies web files and Capacitor core into `www/`; `npm run sync` runs the build and `cap sync android`; `npm run android:open` syncs and opens Android Studio; `npm run android:debug` syncs and runs the Gradle wrapper's `assembleDebug`. `www/`, `node_modules/`, copied Android web assets and build folders are ignored.
+- Icons and splash: adaptive launcher icon (white background, black F outline inside a thin black circle, inside the 66dp safe zone), legacy square and round icons, monochrome vector icon for themed icons, white notification icon, and white splash images with the logo. All generated from the fixed outline path in `assets/logo.svg` by `scripts/make-icons.mjs`.
+- Storage: Capacitor Preferences (SharedPreferences), which survives WebView storage cleanup and fits one small JSON document; SQLite would be overkill. No encryption (same honest note as the web version).
+- Backups on Android: export writes the JSON to the cache folder with Filesystem and opens Android's share sheet with Share (save to phone, Drive, etc.). A cancelled share returns false, shows "Export cancelled. Nothing was saved." and does not update the last backup date. Import opens Android's document picker through the small `Fides` plugin (`ACTION_OPEN_DOCUMENT`, UTF-8, 10 MB limit); the app does not lock while the picker is open. Browsers keep the download and file input behaviour.
+- First run on Android: after PIN setup, the recovery-code screen shows "Import backup" so web-version data can be brought across. The PIN stays the same after import.
+- Android details: `SystemBars` uses `insetsHandling: "css"` and `--safe-area-inset-*` (with `env()` fallback) so screens, lock screen, sheets and the tab bar clear the status bar, gesture bar and notches. The back button closes an open dialog first, then returns to Today, then minimises the app; on the lock screen it minimises. The app locks on background via the App plugin's `appStateChange` (inactive) and the existing visibility/pagehide handlers, except while a file picker is open. The light/dark toggle also updates the Android system bar style. `MainActivity` sets the WebView `textZoom` to the phone's font scale, and CSS caps very large controls so tabs and Settings do not overflow at 200% text.
+- Keystores, passwords, signing files, `local.properties`, APKs and AABs are in `.gitignore`. No such files were found tracked in Git.
+- Tests: `tests/reminders.test.js` covers defaults, exact text, time validation, next reminder, notification payloads for exact/approximate, and the version 5 to 6 migration. Existing tests updated for data version 6. 55 tests pass in Node.
+- `README.md` explains the scripts, storage and reminder choices, Android Studio opening, running on a phone, signing a release APK, and the on-phone reminder checklist.
 
 ## Stages
 
@@ -165,4 +193,4 @@ Rules of the storage module (`js/storage.js`):
 - **Stage 4 — Reflexio (done).** Daily mood with eight buttons, Monday-start month calendar with past months and a key, Sunday-only weekly note with past notes list. Rule tests in `tests/reflexio.test.js`. Data model raised to version 4.
 - **Stage 5 — Stats (done).** This week done out of due and percentage, four-week bar trend with a text version, four-week totals and streaks for each current habit, and the weekly stats line in Reflexio past notes. Rule tests in `tests/stats.test.js`. Data model stays at version 4.
 - **Stage 6 — PIN lock, recovery code and backups (done).** First-open PIN setup, PIN lock on leave and close, wrong-PIN wait, one-time recovery code, reset with two confirmations, Change PIN in Settings, backup export and import (plain and password-protected), monthly backup reminder on Today. Rule tests in `tests/security.test.js` and `tests/backup.test.js`. Data model raised to version 5.
-- **Stage 7.** Android packaging with Capacitor: reminders, splash, app icon.
+- **Stage 7 — Android packaging with Capacitor (done on branch `android`, not merged to `main`).** Capacitor 9 project, app ID `com.jamie.fides`, adaptive/monochrome/legacy icons and white splash, Local Notifications reminders with permission and exact/approximate handling, Preferences storage, native backup share and file picker, first-run Import backup, safe areas, back button, background lock, large text handling, debug APK build, README with phone checklist and Android Studio instructions. Data model raised to version 6. Existing web version stays unchanged on `main` at tag `web-version-final`.

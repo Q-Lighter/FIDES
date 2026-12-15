@@ -172,11 +172,11 @@ test("days before the app started and future days stay blank", () => {
   assert.equal(canShowDay("2026-12-16", today, started), false);
 });
 
-test("storage is version 5 and saves moods and notes through the module", () => {
-  assert.equal(DATA_VERSION, 5);
+test("storage is version 6 and saves moods and notes through the module", () => {
+  assert.equal(DATA_VERSION, 6);
 
   const state = storage.state();
-  assert.equal(state.version, 5);
+  assert.equal(state.version, 6);
   assert.deepEqual(state.moods, {});
   assert.deepEqual(state.reflections, {});
 

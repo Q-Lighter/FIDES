@@ -27,14 +27,25 @@
  *     backup                 // last backup date and last reminder date
  *   }
  * The security section is never part of a backup file.
+ * Version 6 adds the two daily reminders to settings:
+ *   settings.reminders: {
+ *     morning: { enabled, time },   // time is "HH:MM" local time, default 08:00
+ *     evening: { enabled, time }    // default 21:00
+ *   }
+ *
+ * On Android the document is kept in Capacitor Preferences, a native store
+ * that survives WebView storage cleanup. In a browser it stays in
+ * localStorage. Both sit behind this module, so screens never know which is used.
  */
 
 import { isISODate, localISO, startOfWeek } from "./dates.js";
 import { freshGuard, normalizeGuard } from "./pin.js";
 import { isMoodId } from "./reflexio.js";
+import { isNativePlatform, loadNativePlugins } from "./native.js";
+import { normalizeReminders } from "./reminders.js";
 
 /** Current data version. */
-export const DATA_VERSION = 5;
+export const DATA_VERSION = 6;
 
 const STORAGE_KEY = "fides.data";
 const BACKUP_KEY = "fides.data.unreadable";
@@ -46,6 +57,7 @@ function createDefaultState() {
     createdAt: new Date().toISOString(),
     settings: {
       theme: null, // "light" | "dark"; null = not chosen yet, follow the phone
+      reminders: normalizeReminders(null),
     },
     todos: [],
     habits: [],
@@ -99,6 +111,16 @@ const MIGRATIONS = {
     ...data,
     // Version 5 adds the PIN, recovery hash, wrong-PIN wait and backup dates.
     security: isPlainObject(data.security) ? data.security : {},
+  }),
+  6: (data) => ({
+    ...data,
+    // Version 6 adds the morning and evening reminder settings.
+    settings: {
+      ...(isPlainObject(data.settings) ? data.settings : {}),
+      reminders: isPlainObject(data.settings) && isPlainObject(data.settings.reminders)
+        ? data.settings.reminders
+        : {},
+    },
   }),
 };
 
@@ -236,10 +258,13 @@ function normalizeSecurity(raw) {
   };
 }
 
-/* ---------- Adapter: the only place that touches the browser storage ---------- */
+/* ---------- Adapter: the only place that touches the device storage ---------- */
 
 const memoryStore = new Map();
 let useLocalStorage = false;
+let nativeBackend = null;
+let nativeWriteChain = Promise.resolve();
+let readyPromise = null;
 
 try {
   const probe = "__fides_probe__";
@@ -250,12 +275,30 @@ try {
   console.warn("FIDES: local storage is not available. Data is kept in memory only.", error);
 }
 
+/** Writes one key to Capacitor Preferences, one write after another. */
+function queueNativeWrite(key, text) {
+  if (!nativeBackend) return;
+  nativeWriteChain = nativeWriteChain
+    .then(() => nativeBackend.set(key, text))
+    .catch((error) => {
+      console.warn("FIDES: data could not be saved to the device store.", error);
+    });
+}
+
 const adapter = {
   read() {
+    if (nativeBackend) return memoryStore.has(STORAGE_KEY) ? memoryStore.get(STORAGE_KEY) : null;
     if (useLocalStorage) return window.localStorage.getItem(STORAGE_KEY);
     return memoryStore.has(STORAGE_KEY) ? memoryStore.get(STORAGE_KEY) : null;
   },
   write(text) {
+    if (nativeBackend) {
+      // Keep the current document in memory for synchronous reads, and queue
+      // the native write. Preferences is durable between app restarts.
+      memoryStore.set(STORAGE_KEY, text);
+      queueNativeWrite(STORAGE_KEY, text);
+      return;
+    }
     if (useLocalStorage) {
       window.localStorage.setItem(STORAGE_KEY, text);
       return;
@@ -265,7 +308,10 @@ const adapter = {
   backupUnreadable(text) {
     if (!text) return;
     try {
-      if (useLocalStorage) window.localStorage.setItem(BACKUP_KEY, text);
+      if (nativeBackend) {
+        memoryStore.set(BACKUP_KEY, text);
+        queueNativeWrite(BACKUP_KEY, text);
+      } else if (useLocalStorage) window.localStorage.setItem(BACKUP_KEY, text);
       else memoryStore.set(BACKUP_KEY, text);
     } catch (error) {
       console.warn("FIDES: could not save a copy of unreadable data.", error);
@@ -279,9 +325,11 @@ function normalize(raw) {
   const defaults = createDefaultState();
   const out = { ...defaults, ...raw };
 
+  const savedSettings = isPlainObject(raw.settings) ? raw.settings : {};
   out.settings = {
     ...defaults.settings,
-    ...(isPlainObject(raw.settings) ? raw.settings : {}),
+    ...savedSettings,
+    reminders: normalizeReminders(savedSettings.reminders),
   };
   out.createdAt = typeof raw.createdAt === "string" ? raw.createdAt : defaults.createdAt;
 
@@ -397,6 +445,48 @@ function notify() {
 }
 
 export const storage = {
+  /**
+   * Loads the document once, from Capacitor Preferences in the Android app or
+   * from localStorage in a browser. Call and await this before other screens
+   * start. Safe to call many times.
+   */
+  async ready() {
+    if (!readyPromise) {
+      readyPromise = (async () => {
+        if (isNativePlatform()) {
+          try {
+            const native = await loadNativePlugins();
+            if (native && native.Preferences) {
+              const saved = await native.Preferences.get({ key: STORAGE_KEY });
+              if (saved && typeof saved.value === "string") {
+                memoryStore.set(STORAGE_KEY, saved.value);
+              }
+              const unreadable = await native.Preferences.get({ key: BACKUP_KEY });
+              if (unreadable && typeof unreadable.value === "string") {
+                memoryStore.set(BACKUP_KEY, unreadable.value);
+              }
+              nativeBackend = {
+                set: (key, value) => native.Preferences.set({ key, value }),
+                remove: (key) => native.Preferences.remove({ key }),
+              };
+            }
+          } catch (error) {
+            console.warn("FIDES: native storage could not be read. Browser storage is used instead.", error);
+            nativeBackend = null;
+          }
+        }
+        ensureLoaded();
+        return storage.state();
+      })();
+    }
+    return readyPromise;
+  },
+
+  /** Waits for queued native writes to finish. */
+  flush() {
+    return nativeWriteChain;
+  },
+
   /** Loads the document once. Safe to call many times. */
   init() {
     ensureLoaded();

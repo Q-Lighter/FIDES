@@ -1,0 +1,22 @@
+{
+  "appId": "com.jamie.fides",
+  "appName": "FIDES",
+  "webDir": "www",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DEFAULT"
+    },
+    "SplashScreen": {
+      "backgroundColor": "#ffffff",
+      "launchShowDuration": 400,
+      "launchAutoHide": true,
+      "showSpinner": false,
+      "androidScaleType": "CENTER_CROP"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_fides",
+      "iconColor": "#141414"
+    }
+  }
+}
