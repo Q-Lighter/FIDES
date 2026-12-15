@@ -5,6 +5,6 @@
   "type": "module",
   "description": "FIDES habit, to-do and reflection app",
   "scripts": {
-    "test": "node --test tests/habits.test.js"
+    "test": "node --test tests/habits.test.js tests/reflexio.test.js"
   }
 }

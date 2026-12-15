@@ -136,7 +136,49 @@
           hidden
         >
           <h1 class="screen__title">Reflexio</h1>
-          <p class="screen__note">Moods and weekly notes arrive in a later stage.</p>
+
+          <section class="group" aria-labelledby="mood-title">
+            <h2 class="group__title" id="mood-title">How are you?</h2>
+            <p class="hint" id="mood-hint"></p>
+            <div class="moods" id="mood-grid" role="group" aria-labelledby="mood-title"></div>
+          </section>
+
+          <section class="group" aria-labelledby="calendar-title">
+            <h2 class="group__title" id="calendar-title">Mood calendar</h2>
+            <div class="monthnav" role="group" aria-label="Month">
+              <button class="icon-btn" type="button" id="month-prev" aria-label="Previous month"></button>
+              <span class="monthnav__label" id="month-label"></span>
+              <button class="icon-btn" type="button" id="month-next" aria-label="Next month"></button>
+            </div>
+            <button class="weeknav__today" type="button" id="month-this" hidden>
+              Back to this month
+            </button>
+            <div class="calendar">
+              <div class="calendar__weekdays" aria-hidden="true">
+                <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+              </div>
+              <div class="calendar__grid" id="calendar-grid"></div>
+            </div>
+            <p class="dayinfo" id="day-info" aria-live="polite"></p>
+            <ul class="moodkey" id="mood-key" aria-label="Mood key"></ul>
+          </section>
+
+          <section class="group" aria-labelledby="note-title">
+            <h2 class="group__title" id="note-title">Weekly note</h2>
+            <p class="note__range" id="note-range"></p>
+            <div id="note-open">
+              <label class="sr-only" for="note-input">Weekly note</label>
+              <textarea class="note__input" id="note-input" rows="5"></textarea>
+              <p class="note__status" id="note-status"></p>
+            </div>
+            <p class="empty" id="note-closed" hidden></p>
+          </section>
+
+          <section class="group" aria-labelledby="past-notes-title">
+            <h2 class="group__title" id="past-notes-title">Past notes</h2>
+            <div class="list" id="past-notes" hidden></div>
+            <p class="empty" id="past-notes-empty">No past notes yet.</p>
+          </section>
         </section>
 
         <section

@@ -18,7 +18,7 @@ FIDES is a personal habit, to-do and reflection app for one user.
 - Use the phone's local date everywhere. Handle midnight and clock changes.
 - Fully responsive on phones and tablets, portrait and landscape.
 - Large tap targets. Supports large text. Never relies on colour alone.
-- Tests: `npm test` runs the habit rule tests in `tests/` with Node's built-in test runner. Add `TZ=...` to check other time zones.
+- Tests: `npm test` runs the rule tests in `tests/` with Node's built-in test runner. Add `TZ=...` to check other time zones.
 
 ## Design
 
@@ -47,8 +47,14 @@ FIDES is a personal habit, to-do and reflection app for one user.
 
 ## Reflexio
 
-- Daily mood, one per day. Today can be changed until midnight. Past days are locked. Missed days stay blank.
-- Month calendar with past months. Each day is filled with its mood gradient (top to bottom) and a thin outline. Include a key. Tapping a day names the mood.
+- Top of the screen: "How are you?" with eight buttons. Each button shows its name as text on its gradient, so it never relies on colour alone.
+- Daily mood, one per day, saved by local date. Today can be changed until midnight. Past days are locked. Missed days stay blank.
+- Month calendar starting on Monday. Each day with a mood is filled with that mood's gradient (top to bottom) and has a thin outline, so Numb is visible in dark mode. Days before the user started using the app stay blank, and so do future days.
+- Arrows move back through past months. There are no future months, and a "Back to this month" button returns to this month. Months before the start month are not shown.
+- Tapping a day shows the mood's name and date (or "No mood saved"). A key of all eight moods sits below the calendar.
+- Weekly note for each Monday to Sunday week, saved by the week's Monday. It can be written or edited on that week's Sunday only and locks at midnight. A missed week stays blank.
+- On Sundays a plain text box saves as the user types. No pop-ups or prompts. On other days a clear message says the note opens on Sunday.
+- "Past notes" list, newest first, read only. Each note shows its week's date range. When Stage 5 has added stats, each note also shows the weekly stats line.
 
 | Mood | Gradient |
 | --- | --- |
@@ -63,23 +69,27 @@ FIDES is a personal habit, to-do and reflection app for one user.
 
 - Weekly reflection note: written on Sunday only, locks at midnight. Past notes can be read. A missed week stays blank.
 
-## PIN, Settings, Backup
+## PIN and Settings
 
-- PIN set on first open. It guards the whole app and locks again when the user leaves. Show a one-time recovery code at setup. The PIN can be changed in Settings.
-- Export and import a backup of all data. Gentle monthly prompt to back up.
+- PIN set on first open (Stage 6). It guards the whole app and locks again when the user leaves. Show a one-time recovery code at setup. The PIN can be changed in Settings.
+- Reflexio stays unlocked until the PIN stage.
+
+## Backup
+
+- Export and import a backup of all data. Gentle monthly prompt to back up (Stage 7).
 
 ## Reminders (packaging stage only, do not build yet)
 
 - Morning 08:00 and evening 21:00. Both changeable and can be switched off.
 - Text is just "Time to check in". The evening one is sent even if everything is done.
 
-## Data model (storage version 3)
+## Data model (storage version 4)
 
 One document in `localStorage` under the key `fides.data`:
 
 ```js
 {
-  version: 3,                  // data version number
+  version: 4,                  // data version number
   createdAt: "ISO date",       // first launch
   settings: { theme: null },   // "light" | "dark"; null = not chosen yet
   todos: [
@@ -96,8 +106,8 @@ One document in `localStorage` under the key `fides.data`:
     }
   ],
   habitsArchive: [ { ...habit, removedAt, currentStreak, bestStreak } ],
-  moods: {},                   // stage 6
-  reflections: {}              // stage 6
+  moods: {},                   // { "YYYY-MM-DD": "great" | "good" | "alright" | "fine" | "anxious" | "stressed" | "lost" | "numb" }
+  reflections: {}              // { "YYYY-MM-DD": "note text" }, keyed by the week's Monday
 }
 ```
 
@@ -109,6 +119,8 @@ One document in `localStorage` under the key `fides.data`:
 - `habit.pauses` holds one entry per pause. `end` is `null` while the habit is paused. Resuming ends the pause on the day before, so today is active again.
 - `habit.streakStart` is the day the current streak counts from. It is the creation day, or the day a habit was restored. `habit.bestFloor` keeps the best streak from before an archive.
 - An archive entry keeps everything the habit had, plus `removedAt`, `currentStreak` and `bestStreak`. A restore turns every archived day into a pause, so that time is not missed.
+- `moods` holds one mood id per local date. Only today's date can be set. Unknown moods and dates before or after today are ignored on load.
+- `reflections` holds one note per week, keyed by the week's Monday local date. Only Sunday of that week can write it. Empty notes are removed.
 
 Rules of the storage module (`js/storage.js`):
 
@@ -124,8 +136,8 @@ Rules of the storage module (`js/storage.js`):
 - **Stage 1 — app shell (done).** `SPEC.md`, project setup, splash screen with logo, bottom bar with four screens, light/dark toggle in Settings, responsive layout, storage module, GitHub Pages.
 - **Stage 2 — to-dos and habits on Today (done).** Add, edit, delete and tick to-dos, with an optional date and an Upcoming list. Add, rename and reorder habits, choose due weekdays, tick today or yesterday. `SPEC.md` data model raised to version 2.
 - **Stage 3 — streaks, past weeks, pause and archive (done).** Current and best streak, week arrows, pause one or all habits, archive with restore and permanent delete. Rule tests in `tests/`. Data model raised to version 3.
-- **Stage 4.** PIN, lock on leave, recovery code, change PIN in Settings.
-- **Stage 5.** Stats.
-- **Stage 6.** Reflexio: moods, calendar, weekly notes.
+- **Stage 4 — Reflexio (done).** Daily mood with eight buttons, Monday-start month calendar with past months and a key, Sunday-only weekly note with past notes list. Rule tests in `tests/reflexio.test.js`. Data model raised to version 4.
+- **Stage 5.** Stats, and the weekly stats line in past notes.
+- **Stage 6.** PIN, lock on leave, recovery code, change PIN in Settings.
 - **Stage 7.** Backup export and import, monthly backup prompt.
 - **Stage 8.** Android packaging with Capacitor: reminders, splash, app icon.

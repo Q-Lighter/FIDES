@@ -17,12 +17,16 @@
  * Version 2 adds to-dos and habits:
  *   todo:  { id, title, dueDate, doneOn, createdAt }
  *   habit: { id, name, createdAt, dueDays: [{ since, days }], ticks: { "YYYY-MM-DD": true } }
+ * Version 4 stores Reflexio by local date:
+ *   moods:       { "YYYY-MM-DD": moodId }
+ *   reflections: { "YYYY-MM-DD": text }   keyed by the week's Monday
  */
 
-import { isISODate, localISO } from "./dates.js";
+import { isISODate, localISO, startOfWeek } from "./dates.js";
+import { isMoodId } from "./reflexio.js";
 
 /** Current data version. */
-export const DATA_VERSION = 3;
+export const DATA_VERSION = 4;
 
 const STORAGE_KEY = "fides.data";
 const BACKUP_KEY = "fides.data.unreadable";
@@ -37,7 +41,6 @@ function createDefaultState() {
     },
     todos: [],
     habits: [],
-    // Reserved for later stages. Keep the names stable.
     habitsArchive: [],
     moods: {},
     reflections: {},
@@ -66,6 +69,13 @@ const MIGRATIONS = {
       bestFloor: Number.isFinite(habit.bestFloor) ? habit.bestFloor : 0,
     })),
     habitsArchive: Array.isArray(data.habitsArchive) ? data.habitsArchive : [],
+  }),
+  4: (data) => ({
+    ...data,
+    // Version 4 starts Reflexio: one mood per local date and a weekly note
+    // for each Monday to Sunday week, keyed by the week's Monday.
+    moods: isPlainObject(data.moods) ? data.moods : {},
+    reflections: isPlainObject(data.reflections) ? data.reflections : {},
   }),
 };
 
@@ -156,6 +166,27 @@ function normalizeArchived(raw) {
   };
 }
 
+function normalizeMoods(raw) {
+  const out = {};
+  if (!isPlainObject(raw)) return out;
+  for (const [day, mood] of Object.entries(raw)) {
+    if (isISODate(day) && isMoodId(mood)) out[day] = mood;
+  }
+  return out;
+}
+
+function normalizeReflections(raw) {
+  const out = {};
+  if (!isPlainObject(raw)) return out;
+  for (const [week, text] of Object.entries(raw)) {
+    if (!isISODate(week) || typeof text !== "string") continue;
+    if (startOfWeek(week) !== week) continue;
+    if (text.trim() === "") continue;
+    out[week] = text;
+  }
+  return out;
+}
+
 /* ---------- Adapter: the only place that touches the browser storage ---------- */
 
 const memoryStore = new Map();
@@ -215,6 +246,8 @@ function normalize(raw) {
   out.todos = out.todos.map(normalizeTodo).filter(Boolean);
   out.habits = out.habits.map(normalizeHabit).filter(Boolean);
   out.habitsArchive = out.habitsArchive.map(normalizeArchived).filter(Boolean);
+  out.moods = normalizeMoods(out.moods);
+  out.reflections = normalizeReflections(out.reflections);
 
   return out;
 }

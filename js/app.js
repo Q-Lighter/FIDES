@@ -1,5 +1,6 @@
 import { storage } from "./storage.js";
 import { initToday, refreshToday } from "./today.js";
+import { initReflexio, refreshReflexio } from "./reflexio-ui.js";
 
 const THEME_PATH = "settings.theme";
 const THEME_COLOR = { light: "#ffffff", dark: "#0e0d0c" };
@@ -133,15 +134,21 @@ function initSplash() {
 
 /* ---------- Start ---------- */
 
+function refreshAll() {
+  refreshToday();
+  refreshReflexio();
+}
+
 const theme = initTheme();
 initThemeToggle(theme);
 initScreens();
 initToday();
+initReflexio();
 initSplash();
 
 // Midnight, a clock change or a day in another time zone must not show old data.
-window.setInterval(refreshToday, 20000);
+window.setInterval(refreshAll, 20000);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refreshToday();
+  if (!document.hidden) refreshAll();
 });
-window.addEventListener("focus", refreshToday);
+window.addEventListener("focus", refreshAll);
