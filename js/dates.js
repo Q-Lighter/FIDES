@@ -75,6 +75,17 @@ export function formatDayMonth(iso) {
   return dayMonthFormat.format(parseISO(iso));
 }
 
+const mediumFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+/** Example: "7 Dec 2026". */
+export function formatMedium(iso) {
+  return mediumFormat.format(parseISO(iso));
+}
+
 /** @returns {number} The day of the month, 1 to 31. */
 export function dayNumber(iso) {
   return Number(iso.slice(8, 10));

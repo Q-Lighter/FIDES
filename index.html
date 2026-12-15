@@ -29,6 +29,175 @@
       </div>
     </div>
 
+    <!-- Lock screen: PIN setup, unlock, recovery code and reset. -->
+    <div class="lock" id="lock-screen" hidden>
+      <div class="lock__inner">
+        <svg
+          class="lock__logo"
+          viewBox="0 0 100 100"
+          role="img"
+          aria-label="FIDES logo"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <circle cx="50" cy="50" r="46.6" fill="#ffffff" stroke="#141414" stroke-width="1.6" />
+          <path
+            fill="#141414"
+            d="M38.4 29.9H64.3V37.4H62.9V34.9C62.6 34.5 60.4 34.4 58.4 34.4H46.8V44.5H58.4C59.7 44.5 60.2 44.9 60.2 46.2V50.4H58.9V48.4C58.6 48.1 58 48 56.6 48H46.8V67C46.8 68.5 47.6 69 49.4 69.1L52.8 69.2V71.3H36.4V69.2L39.4 69.1C41.2 69 41.8 68.4 41.8 67V34.9C41.8 33.2 41.2 32.8 39.8 32.7L38.4 32.4Z"
+          />
+        </svg>
+        <h1 class="lock__title">FIDES</h1>
+        <p class="lock__notice" id="lock-notice" hidden></p>
+
+        <form class="lock__form" id="setup-form" novalidate hidden>
+          <h2 class="lock__heading" id="setup-title">Create a PIN</h2>
+          <p class="lock__text" id="setup-text"></p>
+          <label class="field">
+            <span class="field__label">New PIN</span>
+            <input
+              class="field__input lock__pin"
+              id="setup-pin"
+              type="password"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="off"
+              maxlength="6"
+            />
+          </label>
+          <label class="field">
+            <span class="field__label">Enter it again</span>
+            <input
+              class="field__input lock__pin"
+              id="setup-pin-confirm"
+              type="password"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="off"
+              maxlength="6"
+            />
+          </label>
+          <p class="field__error" id="setup-error" hidden></p>
+          <button class="btn btn--primary lock__submit" id="setup-submit" type="submit">Create PIN</button>
+        </form>
+
+        <form class="lock__form" id="unlock-form" novalidate hidden>
+          <h2 class="lock__heading">Enter your PIN</h2>
+          <label class="field">
+            <span class="field__label">PIN</span>
+            <input
+              class="field__input lock__pin"
+              id="unlock-pin"
+              type="password"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="off"
+              maxlength="6"
+            />
+          </label>
+          <p class="lock__wait" id="unlock-wait" role="status" hidden></p>
+          <p class="field__error" id="unlock-error" hidden></p>
+          <button class="btn btn--primary lock__submit" id="unlock-submit" type="submit">Unlock</button>
+          <div class="lock__links">
+            <button class="lock__link" type="button" id="forgot-pin">Forgot PIN? Use recovery code</button>
+            <button class="lock__link lock__link--danger" type="button" id="unlock-reset">Reset app</button>
+          </div>
+        </form>
+
+        <form class="lock__form" id="recovery-form" novalidate hidden>
+          <h2 class="lock__heading">Use recovery code</h2>
+          <p class="lock__text">Enter the recovery code you saved when you set up your PIN.</p>
+          <label class="field">
+            <span class="field__label">Recovery code</span>
+            <input
+              class="field__input lock__code-input"
+              id="recovery-code"
+              type="text"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              maxlength="20"
+              placeholder="XXXX-XXXX-XXXX"
+            />
+          </label>
+          <p class="lock__wait" id="recovery-wait" role="status" hidden></p>
+          <p class="field__error" id="recovery-error" hidden></p>
+          <button class="btn btn--primary lock__submit" id="recovery-submit" type="submit">Continue</button>
+          <div class="lock__links">
+            <button class="lock__link" type="button" id="recovery-back">Back to PIN</button>
+            <button class="lock__link lock__link--danger" type="button" id="recovery-reset">Reset app</button>
+          </div>
+        </form>
+
+        <form class="lock__form" id="resetpin-form" novalidate hidden>
+          <h2 class="lock__heading">Set a new PIN</h2>
+          <p class="lock__text">Choose 4 to 6 digits. A new recovery code will be shown next.</p>
+          <label class="field">
+            <span class="field__label">New PIN</span>
+            <input
+              class="field__input lock__pin"
+              id="resetpin-pin"
+              type="password"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="off"
+              maxlength="6"
+            />
+          </label>
+          <label class="field">
+            <span class="field__label">Enter it again</span>
+            <input
+              class="field__input lock__pin"
+              id="resetpin-confirm"
+              type="password"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="off"
+              maxlength="6"
+            />
+          </label>
+          <p class="field__error" id="resetpin-error" hidden></p>
+          <button class="btn btn--primary lock__submit" id="resetpin-submit" type="submit">
+            Save new PIN
+          </button>
+        </form>
+
+        <div class="lock__form" id="code-view" hidden>
+          <h2 class="lock__heading" id="code-title">Your recovery code</h2>
+          <p class="lock__text">
+            Write this code down and keep it somewhere safe. It is shown only once. You can use it
+            to set a new PIN if you forget yours.
+          </p>
+          <p class="lock__code" id="recovery-code-show"></p>
+          <button class="btn btn--primary lock__submit" type="button" id="code-saved">
+            I've saved it
+          </button>
+        </div>
+
+        <div class="lock__form" id="reset-step1" hidden>
+          <h2 class="lock__heading">Reset app?</h2>
+          <p class="lock__text">
+            This erases all data on this device: to-dos, habits, streaks, moods and notes. You can
+            restore from a backup file afterwards, if you have one.
+          </p>
+          <div class="lock__actions">
+            <button class="btn btn--ghost" type="button" id="reset-cancel1">Cancel</button>
+            <button class="btn btn--primary" type="button" id="reset-continue">Continue</button>
+          </div>
+        </div>
+
+        <div class="lock__form" id="reset-step2" hidden>
+          <h2 class="lock__heading">Erase everything now?</h2>
+          <p class="lock__text">
+            All data on this device will be gone. This cannot be undone. You can restore from a
+            backup file in Settings after you create a new PIN.
+          </p>
+          <div class="lock__actions">
+            <button class="btn btn--ghost" type="button" id="reset-cancel2">Go back</button>
+            <button class="btn btn--primary" type="button" id="reset-confirm">Erase all data</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="app" id="app" hidden>
       <main>
         <section
@@ -41,6 +210,18 @@
         >
           <h1 class="screen__title">Today</h1>
           <p class="screen__date" id="today-date"></p>
+
+          <div class="reminder" id="backup-reminder" role="region" aria-label="Backup reminder" hidden>
+            <p class="reminder__text" id="backup-reminder-text"></p>
+            <div class="reminder__actions">
+              <button class="btn btn--primary btn--small" type="button" id="backup-reminder-backup">
+                Export backup
+              </button>
+              <button class="btn btn--ghost btn--small" type="button" id="backup-reminder-dismiss">
+                Dismiss
+              </button>
+            </div>
+          </div>
 
           <section class="group" aria-labelledby="todos-title">
             <div class="group__head">
@@ -231,6 +412,46 @@
               </label>
             </div>
           </div>
+
+          <div class="section">
+            <h2 class="section__title" id="security-title">PIN and security</h2>
+            <div class="card">
+              <div class="setting">
+                <span class="setting__text">
+                  <span class="setting__label">Change PIN</span>
+                  <span class="setting__hint">Enter your current PIN first.</span>
+                </span>
+                <span class="setting__control">
+                  <button class="btn btn--ghost btn--small" id="change-pin" type="button">Change PIN</button>
+                </span>
+              </div>
+              <p class="setting__note">
+                This PIN keeps casual snoopers out, but data isn't encrypted on the device.
+              </p>
+              <p class="setting__status" id="pin-message" role="status" hidden></p>
+            </div>
+          </div>
+
+          <div class="section">
+            <h2 class="section__title" id="backup-title">Backup</h2>
+            <div class="card">
+              <div class="setting">
+                <span class="setting__text">
+                  <span class="setting__label">Last backup</span>
+                  <span class="setting__hint" id="last-backup">Never</span>
+                </span>
+                <span class="setting__control setting__actions">
+                  <button class="btn btn--primary btn--small" id="export-backup" type="button">
+                    Export backup
+                  </button>
+                  <button class="btn btn--ghost btn--small" id="import-backup" type="button">
+                    Import backup
+                  </button>
+                </span>
+              </div>
+            </div>
+            <p class="setting__status" id="backup-message" role="status" hidden></p>
+          </div>
         </section>
       </main>
 
@@ -366,6 +587,108 @@
         <div class="sheet__actions">
           <button class="btn btn--ghost" type="button" data-close>Cancel</button>
           <button class="btn btn--primary" type="submit" id="confirm-submit">Delete</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Change PIN. -->
+    <dialog class="sheet" id="pin-dialog" aria-labelledby="pin-dialog-title">
+      <form class="sheet__form" id="pin-form" novalidate>
+        <h2 class="sheet__title" id="pin-dialog-title">Change PIN</h2>
+        <label class="field">
+          <span class="field__label">Current PIN</span>
+          <input
+            class="field__input"
+            id="pin-current"
+            type="password"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            autocomplete="off"
+            maxlength="6"
+          />
+        </label>
+        <label class="field">
+          <span class="field__label">New PIN</span>
+          <input
+            class="field__input"
+            id="pin-new"
+            type="password"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            autocomplete="off"
+            maxlength="6"
+          />
+        </label>
+        <label class="field">
+          <span class="field__label">Enter the new PIN again</span>
+          <input
+            class="field__input"
+            id="pin-new-confirm"
+            type="password"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            autocomplete="off"
+            maxlength="6"
+          />
+        </label>
+        <p class="field__error" id="pin-form-error" hidden></p>
+        <div class="sheet__actions">
+          <button class="btn btn--ghost" type="button" data-close>Cancel</button>
+          <button class="btn btn--primary" type="submit" id="pin-save">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Export backup. -->
+    <dialog class="sheet" id="export-dialog" aria-labelledby="export-title">
+      <form class="sheet__form" id="export-form" novalidate>
+        <h2 class="sheet__title" id="export-title">Export backup</h2>
+        <p class="sheet__text">
+          The file has your habits, ticks, pauses, archive, to-dos, moods, notes and settings. It
+          does not have your PIN or recovery code.
+        </p>
+        <p class="sheet__text">
+          An unprotected file can be read by anyone who has it. A password protects the file. If
+          you forget the password, the file cannot be opened again.
+        </p>
+        <label class="check">
+          <input type="checkbox" id="export-protect" />
+          <span>Protect with a password</span>
+        </label>
+        <div class="form-block" id="export-password-block" hidden>
+          <label class="field">
+            <span class="field__label">Password</span>
+            <input class="field__input" id="export-password" type="password" autocomplete="new-password" />
+          </label>
+          <label class="field">
+            <span class="field__label">Password again</span>
+            <input class="field__input" id="export-confirm" type="password" autocomplete="new-password" />
+          </label>
+        </div>
+        <p class="field__error" id="export-error" hidden></p>
+        <div class="sheet__actions">
+          <button class="btn btn--ghost" type="button" data-close>Cancel</button>
+          <button class="btn btn--primary" type="submit" id="export-submit">Export</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Import backup: password, summary, or a problem message. -->
+    <dialog class="sheet" id="import-dialog" aria-labelledby="import-title">
+      <form class="sheet__form" id="import-form" novalidate>
+        <h2 class="sheet__title" id="import-title">Import backup</h2>
+        <p class="sheet__text" id="import-lead"></p>
+        <p class="field__error" id="import-error" hidden></p>
+        <div class="form-block" id="import-password-block" hidden>
+          <label class="field">
+            <span class="field__label">Password</span>
+            <input class="field__input" id="import-password" type="password" autocomplete="off" />
+          </label>
+        </div>
+        <div class="import-summary" id="import-summary" hidden></div>
+        <div class="sheet__actions">
+          <button class="btn btn--ghost" type="button" id="import-cancel" data-close>Cancel</button>
+          <button class="btn btn--primary" type="submit" id="import-submit">Open backup</button>
         </div>
       </form>
     </dialog>

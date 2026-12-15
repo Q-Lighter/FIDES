@@ -20,13 +20,21 @@
  * Version 4 stores Reflexio by local date:
  *   moods:       { "YYYY-MM-DD": moodId }
  *   reflections: { "YYYY-MM-DD": text }   keyed by the week's Monday
+ * Version 5 adds the security section:
+ *   security: {
+ *     pin, recovery,          // salted PBKDF2 hash records, or null; never the PIN itself
+ *     guard,                 // wrong-PIN wait state
+ *     backup                 // last backup date and last reminder date
+ *   }
+ * The security section is never part of a backup file.
  */
 
 import { isISODate, localISO, startOfWeek } from "./dates.js";
+import { freshGuard, normalizeGuard } from "./pin.js";
 import { isMoodId } from "./reflexio.js";
 
 /** Current data version. */
-export const DATA_VERSION = 4;
+export const DATA_VERSION = 5;
 
 const STORAGE_KEY = "fides.data";
 const BACKUP_KEY = "fides.data.unreadable";
@@ -44,6 +52,16 @@ function createDefaultState() {
     habitsArchive: [],
     moods: {},
     reflections: {},
+    security: createDefaultSecurity(),
+  };
+}
+
+function createDefaultSecurity() {
+  return {
+    pin: null,
+    recovery: null,
+    guard: freshGuard(),
+    backup: { lastAt: null, lastPromptOn: null },
   };
 }
 
@@ -76,6 +94,11 @@ const MIGRATIONS = {
     // for each Monday to Sunday week, keyed by the week's Monday.
     moods: isPlainObject(data.moods) ? data.moods : {},
     reflections: isPlainObject(data.reflections) ? data.reflections : {},
+  }),
+  5: (data) => ({
+    ...data,
+    // Version 5 adds the PIN, recovery hash, wrong-PIN wait and backup dates.
+    security: isPlainObject(data.security) ? data.security : {},
   }),
 };
 
@@ -187,6 +210,32 @@ function normalizeReflections(raw) {
   return out;
 }
 
+function normalizeHashRecord(raw) {
+  if (!isPlainObject(raw)) return null;
+  if (typeof raw.salt !== "string" || typeof raw.hash !== "string") return null;
+  if (!Number.isInteger(raw.iterations) || raw.iterations <= 0) return null;
+  return { salt: raw.salt, hash: raw.hash, iterations: raw.iterations };
+}
+
+function normalizeSecurity(raw) {
+  const defaults = createDefaultSecurity();
+  if (!isPlainObject(raw)) return defaults;
+  const backup = isPlainObject(raw.backup) ? raw.backup : {};
+
+  return {
+    pin: normalizeHashRecord(raw.pin),
+    recovery: normalizeHashRecord(raw.recovery),
+    guard: normalizeGuard(raw.guard),
+    backup: {
+      lastAt:
+        typeof backup.lastAt === "string" && !Number.isNaN(Date.parse(backup.lastAt))
+          ? backup.lastAt
+          : null,
+      lastPromptOn: isISODate(backup.lastPromptOn) ? backup.lastPromptOn : null,
+    },
+  };
+}
+
 /* ---------- Adapter: the only place that touches the browser storage ---------- */
 
 const memoryStore = new Map();
@@ -248,6 +297,7 @@ function normalize(raw) {
   out.habitsArchive = out.habitsArchive.map(normalizeArchived).filter(Boolean);
   out.moods = normalizeMoods(out.moods);
   out.reflections = normalizeReflections(out.reflections);
+  out.security = normalizeSecurity(out.security);
 
   return out;
 }
@@ -378,10 +428,54 @@ export const storage = {
     return value;
   },
 
-  /** Saves a whole document. Used by backup import in a later stage. */
+  /** Saves a whole document. */
   replace(nextState) {
     state = normalize(isPlainObject(nextState) ? nextState : {});
     state.version = DATA_VERSION;
+    persist();
+    notify();
+    return storage.state();
+  },
+
+  /**
+   * Replaces the saved data from an imported backup.
+   * Older backup versions are migrated. The device PIN, recovery code hash,
+   * wrong-PIN wait and backup dates stay as they are on this device.
+   */
+  importData(raw) {
+    ensureLoaded();
+    if (!isPlainObject(raw)) {
+      return { ok: false, code: "damaged", reason: "The backup data is damaged. Nothing was changed." };
+    }
+
+    const incomingVersion = Number.isInteger(raw.version) ? raw.version : DATA_VERSION;
+    if (incomingVersion > DATA_VERSION) {
+      return {
+        ok: false,
+        code: "newer",
+        reason: "This backup comes from a newer version of FIDES. Nothing was changed.",
+      };
+    }
+
+    let data = { ...raw };
+    for (let version = incomingVersion; version < DATA_VERSION; version += 1) {
+      const step = MIGRATIONS[version + 1];
+      if (typeof step === "function") data = step(data);
+    }
+
+    const normalized = normalize(data);
+    normalized.version = DATA_VERSION;
+    // Never take security from a backup; keep the ones on this device.
+    normalized.security = normalizeSecurity(state.security);
+    state = normalized;
+    persist();
+    notify();
+    return { ok: true, state: storage.state() };
+  },
+
+  /** Erases all saved data, including the PIN and recovery code. */
+  resetAll() {
+    state = createDefaultState();
     persist();
     notify();
     return storage.state();

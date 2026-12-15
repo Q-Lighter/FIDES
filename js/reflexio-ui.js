@@ -132,6 +132,14 @@ export function refreshReflexio() {
   render();
 }
 
+/** Re-renders after imported data replaced the saved document. */
+export function reloadReflexio() {
+  today = localISO();
+  view = monthOf(today);
+  selectedDay = today;
+  render();
+}
+
 /* ---------- Events ---------- */
 
 function wire() {

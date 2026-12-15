@@ -1,7 +1,10 @@
 import { storage } from "./storage.js";
-import { initToday, refreshToday } from "./today.js";
-import { initReflexio, refreshReflexio } from "./reflexio-ui.js";
+import { initToday, refreshToday, reloadToday } from "./today.js";
+import { initReflexio, refreshReflexio, reloadReflexio } from "./reflexio-ui.js";
 import { initStats, refreshStats } from "./stats-ui.js";
+import { initLock, beginLockFlow, isUnlocked, lockNow } from "./lock-ui.js";
+import { initBackupUi, refreshBackupUi } from "./backup-ui.js";
+import { isFilePickerOpen } from "./backup-io.js";
 
 const THEME_PATH = "settings.theme";
 const THEME_COLOR = { light: "#ffffff", dark: "#0e0d0c" };
@@ -36,6 +39,16 @@ function initTheme() {
     applyTheme(theme);
   }
   return theme;
+}
+
+function syncThemeFromStorage() {
+  const current = savedTheme();
+  if (!current) return;
+  applyTheme(current);
+  const input = document.getElementById("theme-toggle");
+  const state = document.getElementById("theme-state");
+  if (input) input.checked = current === "dark";
+  if (state) state.textContent = current === "dark" ? "On" : "Off";
 }
 
 function initThemeToggle(theme) {
@@ -108,11 +121,10 @@ function initScreens() {
 
 /* ---------- Splash ---------- */
 
-function initSplash() {
+function initSplash(onReady) {
   const splash = document.getElementById("splash");
-  const app = document.getElementById("app");
   if (!splash) {
-    if (app) app.hidden = false;
+    onReady();
     return;
   }
 
@@ -120,13 +132,15 @@ function initSplash() {
   const hide = () => {
     if (done) return;
     done = true;
-    if (app) app.hidden = false;
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       splash.remove();
+      onReady();
       return;
     }
+    // The splash fades away while the lock screen waits underneath.
     splash.classList.add("is-leaving");
+    onReady();
     window.setTimeout(() => splash.remove(), 450);
   };
 
@@ -139,7 +153,22 @@ function refreshAll() {
   refreshToday();
   refreshReflexio();
   refreshStats();
+  refreshBackupUi();
 }
+
+function handleUnlocked() {
+  refreshAll();
+}
+
+function handleDataImported() {
+  reloadToday();
+  reloadReflexio();
+  refreshStats();
+  syncThemeFromStorage();
+  refreshBackupUi();
+}
+
+storage.subscribe(syncThemeFromStorage);
 
 const theme = initTheme();
 initThemeToggle(theme);
@@ -147,11 +176,23 @@ initScreens();
 initToday();
 initReflexio();
 initStats();
-initSplash();
+initLock({ onUnlocked: handleUnlocked });
+initBackupUi({ onDataImported: handleDataImported });
+initSplash(beginLockFlow);
 
 // Midnight, a clock change or a day in another time zone must not show old data.
-window.setInterval(refreshAll, 20000);
+window.setInterval(() => {
+  if (isUnlocked()) refreshAll();
+}, 20000);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refreshAll();
+  if (document.hidden) {
+    // Do not lock while the backup file picker is open in the packaged app.
+    if (!isFilePickerOpen()) lockNow();
+    return;
+  }
+  if (isUnlocked()) refreshAll();
 });
-window.addEventListener("focus", refreshAll);
+window.addEventListener("pagehide", lockNow);
+window.addEventListener("focus", () => {
+  if (isUnlocked()) refreshAll();
+});

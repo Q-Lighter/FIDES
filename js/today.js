@@ -169,6 +169,13 @@ export function refreshToday() {
   render();
 }
 
+/** Re-renders after imported data replaced the saved document. */
+export function reloadToday() {
+  today = localISO();
+  weekOffset = 0;
+  render();
+}
+
 /* ---------- Events ---------- */
 
 function wire() {

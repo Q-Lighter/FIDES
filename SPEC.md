@@ -18,7 +18,7 @@ FIDES is a personal habit, to-do and reflection app for one user.
 - Use the phone's local date everywhere. Handle midnight and clock changes.
 - Fully responsive on phones and tablets, portrait and landscape.
 - Large tap targets. Supports large text. Never relies on colour alone.
-- Tests: `npm test` runs the rule tests in `tests/` with Node's built-in test runner. Add `TZ=...` to check other time zones.
+- Tests: `npm test` runs the rule tests in `tests/` with Node's built-in test runner (including Web Crypto tests). Add `TZ=...` to check other time zones.
 
 ## Design
 
@@ -73,27 +73,39 @@ FIDES is a personal habit, to-do and reflection app for one user.
 
 - Weekly reflection note: written on Sunday only, locks at midnight. Past notes can be read. A missed week stays blank.
 
-## PIN and Settings
+## PIN and recovery
 
-- PIN set on first open (Stage 6). It guards the whole app and locks again when the user leaves. Show a one-time recovery code at setup. The PIN can be changed in Settings.
-- Reflexio stays unlocked until the PIN stage.
+- PIN set on first open, before anything else: 4 to 6 digits, entered again to confirm. After that the PIN guards the whole app, including the splash screen going to Today. Nothing is shown until it is entered.
+- The app locks again when it is left, sent to the background, or closed.
+- The PIN is never saved. Only a salted PBKDF2 hash is saved, made with the browser's built-in Web Crypto.
+- After 5 wrong tries in a row, the user must wait. The wait grows each time: 30 seconds, 60, 120, 240, 480, then 900 seconds. A plain, calm message shows the wait. The wait is saved, so closing the app does not skip it.
+- The PIN can be changed in Settings after entering the current PIN.
+- After the PIN is created, a one-time recovery code is shown with a clear "I've saved it" button before continuing. Only a salted hash of the code is saved. The code is never shown again.
+- Entering the recovery code on the lock screen lets the user set a new PIN. A new recovery code is then shown once.
+- If both are lost, "Reset app" on the lock screen erases all data. It needs two confirmations and says a backup can be restored afterwards.
+- Settings has an honest note: "This PIN keeps casual snoopers out, but data isn't encrypted on the device."
 
 ## Backup
 
-- Export and import a backup of all data. Gentle monthly prompt to back up (Stage 7).
+- Settings has "Export backup": one JSON file with habits, ticks, pauses, archive, to-dos, moods, notes and settings, plus the data version and export date. Never the PIN or recovery code hashes.
+- Export offers password protection with Web Crypto: PBKDF2 (SHA-256) key and AES-GCM encryption. Plain words explain that an unprotected file can be read by anyone who has it, and that a forgotten password cannot be recovered.
+- "Import backup" checks the file and version, asks for the password if protected, shows a summary (counts and date range) and confirms before replacing current data. Anything wrong changes nothing and says why. Older backup versions are migrated. The device PIN, recovery hash and backup dates stay as they are.
+- All file saving and opening is in one small module (`js/backup-io.js`).
+- Gentle monthly prompt: if there has never been a backup, or the last one was over 30 days ago, a dismissible reminder shows on Today at most once a day. Settings shows the date of the last backup.
+- Reflexio stays unlocked until the PIN stage is done.
 
 ## Reminders (packaging stage only, do not build yet)
 
 - Morning 08:00 and evening 21:00. Both changeable and can be switched off.
 - Text is just "Time to check in". The evening one is sent even if everything is done.
 
-## Data model (storage version 4)
+## Data model (storage version 5)
 
 One document in `localStorage` under the key `fides.data`:
 
 ```js
 {
-  version: 4,                  // data version number
+  version: 5,                  // data version number
   createdAt: "ISO date",       // first launch
   settings: { theme: null },   // "light" | "dark"; null = not chosen yet
   todos: [
@@ -111,7 +123,13 @@ One document in `localStorage` under the key `fides.data`:
   ],
   habitsArchive: [ { ...habit, removedAt, currentStreak, bestStreak } ],
   moods: {},                   // { "YYYY-MM-DD": "great" | "good" | "alright" | "fine" | "anxious" | "stressed" | "lost" | "numb" }
-  reflections: {}              // { "YYYY-MM-DD": "note text" }, keyed by the week's Monday
+  reflections: {},             // { "YYYY-MM-DD": "note text" }, keyed by the week's Monday
+  security: {                  // never exported in a backup
+    pin: null,                 // { salt, hash, iterations } or null; PBKDF2 hash, never the PIN
+    recovery: null,            // { salt, hash, iterations } or null; PBKDF2 hash of the code
+    guard: { fails: 0, waits: 0, lockedUntil: 0 },  // wrong-PIN wait
+    backup: { lastAt: null, lastPromptOn: null }    // last export ISO time; last reminder local date
+  }
 }
 ```
 
@@ -125,6 +143,10 @@ One document in `localStorage` under the key `fides.data`:
 - An archive entry keeps everything the habit had, plus `removedAt`, `currentStreak` and `bestStreak`. A restore turns every archived day into a pause, so that time is not missed.
 - `moods` holds one mood id per local date. Only today's date can be set. Unknown moods and dates before or after today are ignored on load.
 - `reflections` holds one note per week, keyed by the week's Monday local date. Only Sunday of that week can write it. Empty notes are removed.
+- `security.pin` and `security.recovery` hold salted PBKDF2 hash records, or `null` before setup. The PIN and recovery code are never saved.
+- `security.guard` counts wrong tries (`fails`), waits already given (`waits`) and the end of the current wait in milliseconds (`lockedUntil`). A correct PIN clears it.
+- `security.backup.lastAt` is the ISO time of the last export. `lastPromptOn` is the local date the reminder last showed, so it shows at most once a day.
+- Importing a backup replaces only the data fields. The device's `security` section stays unchanged.
 
 Rules of the storage module (`js/storage.js`):
 
@@ -142,6 +164,5 @@ Rules of the storage module (`js/storage.js`):
 - **Stage 3 — streaks, past weeks, pause and archive (done).** Current and best streak, week arrows, pause one or all habits, archive with restore and permanent delete. Rule tests in `tests/`. Data model raised to version 3.
 - **Stage 4 — Reflexio (done).** Daily mood with eight buttons, Monday-start month calendar with past months and a key, Sunday-only weekly note with past notes list. Rule tests in `tests/reflexio.test.js`. Data model raised to version 4.
 - **Stage 5 — Stats (done).** This week done out of due and percentage, four-week bar trend with a text version, four-week totals and streaks for each current habit, and the weekly stats line in Reflexio past notes. Rule tests in `tests/stats.test.js`. Data model stays at version 4.
-- **Stage 6.** PIN, lock on leave, recovery code, change PIN in Settings.
-- **Stage 7.** Backup export and import, monthly backup prompt.
-- **Stage 8.** Android packaging with Capacitor: reminders, splash, app icon.
+- **Stage 6 — PIN lock, recovery code and backups (done).** First-open PIN setup, PIN lock on leave and close, wrong-PIN wait, one-time recovery code, reset with two confirmations, Change PIN in Settings, backup export and import (plain and password-protected), monthly backup reminder on Today. Rule tests in `tests/security.test.js` and `tests/backup.test.js`. Data model raised to version 5.
+- **Stage 7.** Android packaging with Capacitor: reminders, splash, app icon.
