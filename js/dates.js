@@ -68,6 +68,13 @@ export function formatShort(iso) {
   return shortFormat.format(parseISO(iso));
 }
 
+const dayMonthFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+
+/** Example: "7 Dec". */
+export function formatDayMonth(iso) {
+  return dayMonthFormat.format(parseISO(iso));
+}
+
 /** @returns {number} The day of the month, 1 to 31. */
 export function dayNumber(iso) {
   return Number(iso.slice(8, 10));

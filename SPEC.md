@@ -42,8 +42,12 @@ FIDES is a personal habit, to-do and reflection app for one user.
 
 ## Stats
 
-- This week done out of due, a four-week trend, and each habit's completion and streaks.
-- Show bad weeks plainly.
+- Numbers only. Show bad weeks plainly: never hide, soften or smooth them, and add no praise or telling-off messages.
+- This week: the current Monday to Sunday week as "X of Y done" plus the percentage. Y is the habit days due so far this week, up to today, not the full week's total. Paused days and days before a habit was added do not count towards X or Y. A week with nothing due shows "Nothing due", not 0%.
+- Four-week trend: simple CSS bars for this week and the three before it, oldest on the left, with the percentage and the week's start date on each. The current week is highlighted and marked "This week". A week with nothing due says "Nothing due". A text version (for example "Week of 7 Dec: 78%") is shown for accessibility. No chart library.
+- Each current habit: due days done in the last four weeks out of due, with a thin progress bar, the current streak and the best streak. Paused habits show a "Paused" badge and dashed border. Archived habits do not appear.
+- Weekly line: the weekly "X of Y, percent" figure (or "Nothing due") is shown in Reflexio's "Past notes" list for each note, worked out from the current habits.
+- Stats are computed from saved data only. The data model stays at version 4.
 
 ## Reflexio
 
@@ -54,7 +58,7 @@ FIDES is a personal habit, to-do and reflection app for one user.
 - Tapping a day shows the mood's name and date (or "No mood saved"). A key of all eight moods sits below the calendar.
 - Weekly note for each Monday to Sunday week, saved by the week's Monday. It can be written or edited on that week's Sunday only and locks at midnight. A missed week stays blank.
 - On Sundays a plain text box saves as the user types. No pop-ups or prompts. On other days a clear message says the note opens on Sunday.
-- "Past notes" list, newest first, read only. Each note shows its week's date range. When Stage 5 has added stats, each note also shows the weekly stats line.
+- "Past notes" list, newest first, read only. Each note shows its week's date range and the weekly stats line ("X of Y, percent" or "Nothing due").
 
 | Mood | Gradient |
 | --- | --- |
@@ -137,7 +141,7 @@ Rules of the storage module (`js/storage.js`):
 - **Stage 2 — to-dos and habits on Today (done).** Add, edit, delete and tick to-dos, with an optional date and an Upcoming list. Add, rename and reorder habits, choose due weekdays, tick today or yesterday. `SPEC.md` data model raised to version 2.
 - **Stage 3 — streaks, past weeks, pause and archive (done).** Current and best streak, week arrows, pause one or all habits, archive with restore and permanent delete. Rule tests in `tests/`. Data model raised to version 3.
 - **Stage 4 — Reflexio (done).** Daily mood with eight buttons, Monday-start month calendar with past months and a key, Sunday-only weekly note with past notes list. Rule tests in `tests/reflexio.test.js`. Data model raised to version 4.
-- **Stage 5.** Stats, and the weekly stats line in past notes.
+- **Stage 5 — Stats (done).** This week done out of due and percentage, four-week bar trend with a text version, four-week totals and streaks for each current habit, and the weekly stats line in Reflexio past notes. Rule tests in `tests/stats.test.js`. Data model stays at version 4.
 - **Stage 6.** PIN, lock on leave, recovery code, change PIN in Settings.
 - **Stage 7.** Backup export and import, monthly backup prompt.
 - **Stage 8.** Android packaging with Capacitor: reminders, splash, app icon.

@@ -32,6 +32,7 @@ import {
   setMood,
   shiftMonth,
 } from "./reflexio.js";
+import { weekStats, weekSummary } from "./stats.js";
 
 let today = localISO();
 let view = monthOf(today); // month shown in the calendar
@@ -112,6 +113,8 @@ export function initReflexio() {
   dom.monthNext.append(icon("right"));
 
   wire();
+  // Past notes show the week's stats line, so a tick can change them.
+  storage.subscribe(renderPastNotes);
   render();
 }
 
@@ -332,7 +335,9 @@ function renderNote() {
 
 function renderPastNotes() {
   const notes = storage.get("reflections", {});
-  const currentWeek = startOfWeek(today);
+  const habits = storage.get("habits", []);
+  const now = localISO();
+  const currentWeek = startOfWeek(now);
   const weeks = Object.keys(notes)
     .filter((key) => key < currentWeek && typeof notes[key] === "string" && notes[key].trim() !== "")
     .sort((a, b) => b.localeCompare(a));
@@ -345,6 +350,10 @@ function renderPastNotes() {
         "article",
         { class: "note-item" },
         el("h3", { class: "note-item__week", text: formatWeekRange(week) }),
+        el("p", {
+          class: "note-item__stats",
+          text: weekSummary(weekStats(habits, week, now)),
+        }),
         el("p", { class: "note-item__text", text: notes[week] }),
       ),
     ),

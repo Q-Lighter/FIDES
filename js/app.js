@@ -1,6 +1,7 @@
 import { storage } from "./storage.js";
 import { initToday, refreshToday } from "./today.js";
 import { initReflexio, refreshReflexio } from "./reflexio-ui.js";
+import { initStats, refreshStats } from "./stats-ui.js";
 
 const THEME_PATH = "settings.theme";
 const THEME_COLOR = { light: "#ffffff", dark: "#0e0d0c" };
@@ -137,6 +138,7 @@ function initSplash() {
 function refreshAll() {
   refreshToday();
   refreshReflexio();
+  refreshStats();
 }
 
 const theme = initTheme();
@@ -144,6 +146,7 @@ initThemeToggle(theme);
 initScreens();
 initToday();
 initReflexio();
+initStats();
 initSplash();
 
 // Midnight, a clock change or a day in another time zone must not show old data.

@@ -123,7 +123,31 @@
           hidden
         >
           <h1 class="screen__title">Stats</h1>
-          <p class="screen__note">Your week and your streaks arrive in a later stage.</p>
+
+          <section class="group" aria-labelledby="week-title">
+            <h2 class="group__title" id="week-title">This week</h2>
+            <p class="stats__range" id="stats-week-range"></p>
+            <div class="card stats-week">
+              <p class="stats-week__done" id="stats-week-done"></p>
+              <p class="stats-week__pct" id="stats-week-percent"></p>
+              <p class="hint stats-week__hint">
+                Habit days due up to today. Paused days and days before a habit was added do not
+                count.
+              </p>
+            </div>
+          </section>
+
+          <section class="group" aria-labelledby="trend-title">
+            <h2 class="group__title" id="trend-title">Four-week trend</h2>
+            <div class="trend" id="trend-bars" aria-hidden="true"></div>
+            <ul class="trend__list" id="trend-list" aria-label="Four-week trend as text"></ul>
+          </section>
+
+          <section class="group" aria-labelledby="habits-stats-title">
+            <h2 class="group__title" id="habits-stats-title">Habits</h2>
+            <div id="habit-stats"></div>
+            <p class="empty" id="habit-stats-empty">No habits yet. Add one on Today.</p>
+          </section>
         </section>
 
         <section
